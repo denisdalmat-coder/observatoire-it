@@ -2,6 +2,8 @@
 # Chaque nuit : DECP officielles, noms (SIRENE), coordonnées des acheteurs → donnees.json, radar.csv, acheteurs.csv.
 # Le lundi (réglable) : résumé publié dans le canal Teams, si le secret TEAMS_WEBHOOK_URL existe.
 # Publie aussi le paquet de l'application Teams (observatoire-teams.zip), à l'adresse du site.
+# GitHub suspend la programmation d'un dépôt public resté 60 jours sans commit :
+# le job « maintien » ajoute un petit commit au-delà de 45 jours pour que la mise à jour continue.
 name: Mise à jour de l'observatoire
 
 on:
@@ -88,3 +90,24 @@ jobs:
           # Jours d'envoi : 1 = lundi … 7 = dimanche (ex. « 1,4 » pour lundi et jeudi)
           JOURS: ${{ vars.JOURS_TEAMS || '1' }}
           FORCER: ${{ github.event_name == 'workflow_dispatch' && inputs.notifier }}
+
+  maintien:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      - name: Maintien de la programmation nocturne
+        run: |
+          age=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          echo "Dernier commit il y a $age jours"
+          if [ "$age" -ge 45 ]; then
+            date -u +%Y-%m-%d > .github/derniere-activite.txt
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
+            git add .github/derniere-activite.txt
+            git commit -m 'Maintien de la mise à jour automatique'
+            git push
+          fi
