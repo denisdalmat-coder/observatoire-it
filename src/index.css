@@ -8,6 +8,99 @@
   --color-navy-700: #1b4275;
 }
 
+/* ——— Thème « verre dépoli » sur fond bleu nuit ———
+   Les composants gardent leurs classes claires (slate, cyan…) : ces couleurs sont
+   redéfinies ici pour un fond sombre. Les zones déjà sombres (en-tête, infobulles)
+   retrouvent les couleurs d'origine plus bas. */
+:root {
+  color-scheme: dark;
+  --verre: rgb(255 255 255 / 0.055);
+  --verre-vif: rgb(255 255 255 / 0.16);
+  --verre-dense: rgb(11 24 46 / 0.9);
+  --verre-flou: blur(18px) saturate(150%);
+  --verre-ombre: 0 12px 32px -14px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --verre-reflet: linear-gradient(180deg, rgb(255 255 255 / 0.05), rgb(255 255 255 / 0) 45%);
+
+  --color-slate-50: rgb(255 255 255 / 0.045);
+  --color-slate-100: rgb(255 255 255 / 0.075);
+  --color-slate-200: rgb(255 255 255 / 0.13);
+  --color-slate-300: rgb(203 213 225 / 0.38);
+  --color-slate-400: #93a3ba;
+  --color-slate-500: #a9b6c8;
+  --color-slate-600: #bdc8d7;
+  --color-slate-700: #d0d9e4;
+  --color-slate-800: #e2e8f0;
+  --color-slate-900: #f1f5f9;
+  --color-slate-950: #f8fafc;
+
+  --color-cyan-50: rgb(34 211 238 / 0.08);
+  --color-cyan-100: rgb(34 211 238 / 0.15);
+  --color-cyan-200: rgb(34 211 238 / 0.3);
+  --color-cyan-600: oklch(78.9% 0.154 211.53);
+  --color-cyan-700: oklch(86.5% 0.127 207.078);
+  --color-cyan-800: oklch(91.7% 0.08 205.041);
+  --color-cyan-900: oklch(95.6% 0.045 203.388);
+
+  --color-amber-50: rgb(251 191 36 / 0.1);
+  --color-amber-200: rgb(251 191 36 / 0.32);
+  --color-amber-700: oklch(87.9% 0.169 91.605);
+  --color-amber-800: oklch(92.4% 0.12 95.746);
+  --color-amber-900: oklch(96.2% 0.059 95.617);
+  --color-amber-950: oklch(98.7% 0.022 95.277);
+
+  --color-emerald-50: rgb(16 185 129 / 0.12);
+  --color-emerald-200: rgb(52 211 153 / 0.32);
+  --color-emerald-600: oklch(76.5% 0.177 163.223);
+  --color-emerald-700: oklch(84.5% 0.143 164.978);
+  --color-emerald-800: oklch(90.5% 0.093 164.15);
+
+  --color-red-50: rgb(239 68 68 / 0.12);
+  --color-red-700: oklch(80.8% 0.114 19.571);
+  --color-red-800: oklch(88.5% 0.062 18.334);
+
+  --color-indigo-50: rgb(129 140 248 / 0.14);
+  --color-indigo-800: oklch(87% 0.065 274.039);
+}
+
+/* Zones sombres : couleurs d'origine (textes clairs sur bleu nuit) */
+.bg-navy-900,
+.bg-navy-900\/95 {
+  --color-slate-50: oklch(98.4% 0.003 247.858);
+  --color-slate-100: oklch(96.8% 0.007 247.896);
+  --color-slate-200: oklch(92.9% 0.013 255.508);
+  --color-slate-300: oklch(86.9% 0.022 252.894);
+  --color-slate-400: oklch(70.4% 0.04 256.788);
+  --color-slate-500: oklch(55.4% 0.046 257.417);
+  --color-slate-600: oklch(44.6% 0.043 257.281);
+  --color-slate-700: oklch(37.2% 0.044 257.287);
+  --color-slate-800: oklch(27.9% 0.041 260.031);
+  --color-slate-900: oklch(20.8% 0.042 265.755);
+  --color-slate-950: oklch(12.9% 0.042 264.695);
+  --color-cyan-50: oklch(98.4% 0.019 200.873);
+  --color-cyan-100: oklch(95.6% 0.045 203.388);
+  --color-cyan-200: oklch(91.7% 0.08 205.041);
+  --color-cyan-600: oklch(60.9% 0.126 221.723);
+  --color-cyan-700: oklch(52% 0.105 223.128);
+  --color-cyan-800: oklch(45% 0.085 224.283);
+  --color-cyan-900: oklch(39.8% 0.07 227.392);
+  --color-amber-50: oklch(98.7% 0.022 95.277);
+  --color-amber-200: oklch(92.4% 0.12 95.746);
+  --color-amber-700: oklch(55.5% 0.163 48.998);
+  --color-amber-800: oklch(47.3% 0.137 46.201);
+  --color-amber-900: oklch(41.4% 0.112 45.904);
+  --color-amber-950: oklch(27.9% 0.077 45.635);
+  --color-emerald-50: oklch(97.9% 0.021 166.113);
+  --color-emerald-200: oklch(90.5% 0.093 164.15);
+  --color-emerald-600: oklch(59.6% 0.145 163.225);
+  --color-emerald-700: oklch(50.8% 0.118 165.612);
+  --color-emerald-800: oklch(43.2% 0.095 166.913);
+  --color-red-50: oklch(97.1% 0.013 17.38);
+  --color-red-700: oklch(50.5% 0.213 27.518);
+  --color-red-800: oklch(44.4% 0.177 26.899);
+  --color-indigo-50: oklch(96.2% 0.018 272.314);
+  --color-indigo-800: oklch(39.8% 0.195 277.366);
+}
+
 html,
 body,
 #root {
@@ -15,7 +108,133 @@ body,
 }
 
 body {
-  @apply bg-slate-100 text-slate-900 antialiased;
+  @apply antialiased;
+  color: var(--color-slate-900);
+  background-color: #071427;
+  background-image:
+    radial-gradient(1100px 700px at 6% -12%, rgb(34 211 238 / 0.16), transparent 60%),
+    radial-gradient(950px 680px at 100% 0%, rgb(59 130 246 / 0.2), transparent 62%),
+    radial-gradient(900px 700px at 55% 115%, rgb(99 102 241 / 0.15), transparent 60%),
+    linear-gradient(160deg, #0b1d3a 0%, #071427 55%, #040c1a 100%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background-color: rgb(34 211 238 / 0.35);
+  color: #ffffff;
+}
+
+/* ——— Surfaces de verre ——— */
+.bg-white {
+  background-color: var(--verre);
+}
+
+/* Panneaux principaux : verre flouté avec un léger reflet */
+.bg-white.rounded-xl,
+.bg-white.rounded-2xl,
+aside.bg-white {
+  background-image: var(--verre-reflet);
+  -webkit-backdrop-filter: var(--verre-flou);
+  backdrop-filter: var(--verre-flou);
+  box-shadow: var(--verre-ombre);
+}
+
+aside.bg-white {
+  background-color: rgb(255 255 255 / 0.035);
+  box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.06);
+}
+
+/* Élément actif d'un groupe de boutons : verre plus clair */
+.bg-slate-100 > .bg-white,
+.bg-white.rounded-md.shadow-sm {
+  background-color: var(--verre-vif);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 1px 3px rgb(0 0 0 / 0.35);
+}
+
+/* Couches flottantes (infobulles, fenêtres, fiche) : verre dense, lisible par-dessus le contenu */
+.bg-white.shadow-lg,
+.bg-white.shadow-2xl,
+.bg-slate-50.shadow-2xl {
+  background-color: var(--verre-dense);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.75), inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+/* Champs de saisie */
+.focus\:bg-white:focus {
+  background-color: rgb(255 255 255 / 0.09);
+}
+
+option,
+optgroup {
+  background-color: #0f2341;
+  color: #e2e8f0;
+}
+
+/* En-têtes de tableau fixes : opaques pour que les lignes défilent dessous sans se mélanger */
+thead.sticky {
+  background-color: rgb(14 28 52 / 0.94);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.1);
+}
+
+/* ——— Zones bleu nuit ——— */
+header.bg-navy-900 {
+  background-color: rgb(5 16 33 / 0.55);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.08), 0 10px 28px -16px rgb(0 0 0 / 0.7);
+}
+
+header.sticky.bg-navy-900 {
+  background-color: rgb(8 21 42 / 0.85);
+}
+
+.bg-navy-900\/95 {
+  background-color: rgb(8 20 40 / 0.88);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+span.bg-navy-900 {
+  background-color: rgb(34 211 238 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(34 211 238 / 0.25);
+}
+
+/* Boutons d'action principaux : accent cyan, texte foncé */
+button.bg-navy-900,
+.bg-cyan-600.text-white {
+  background-color: oklch(71.5% 0.143 215.221);
+  color: #061224;
+}
+
+button.bg-navy-900:hover:not(:disabled),
+.bg-cyan-600.text-white:hover:not(:disabled) {
+  background-color: oklch(78.9% 0.154 211.53);
+}
+
+/* Écran étroit : le tiroir des filtres passe par-dessus le contenu, il doit rester lisible */
+@media (width < 64rem) {
+  aside.bg-white {
+    background-color: var(--verre-dense);
+  }
+
+  /* Place pour la croix de fermeture du tiroir, à droite de « Réinitialiser » */
+  aside.bg-white > div:first-child {
+    padding-right: 2.75rem;
+  }
+}
+
+/* Transparence réduite demandée par le système : surfaces plus opaques */
+@media (prefers-reduced-transparency: reduce) {
+  .bg-white.rounded-xl,
+  .bg-white.rounded-2xl,
+  aside.bg-white,
+  header.bg-navy-900 {
+    background-color: rgb(16 31 56 / 0.96);
+  }
 }
 
 .tabular {
@@ -25,12 +244,12 @@ body {
 /* Barre de défilement discrète pour les panneaux */
 .thin-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
 }
 
 /* Curseur temporel */
 input[type="range"].horizon {
-  accent-color: #0891b2;
+  accent-color: #22d3ee;
 }
 
 /* Carte : traits non mis à l'échelle par le zoom */
