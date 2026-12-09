@@ -33,7 +33,7 @@ const MAX_MARQUEURS = 600;
 
 const estDrom = (code) => DROM_REGIONS.has(code) || String(code).startsWith('97');
 
-export default function FranceMap({ geo, marches, today, regionActive, onRegion, acheteurActif, onAcheteur }) {
+export default function FranceMap({ geo, marches, today, regionActive, onRegion, depActif = null, onDepartement, acheteurActif, onAcheteur }) {
   const [niveau, setNiveau] = useState('region');
   const [metrique, setMetrique] = useState('montant');
   const [inclureCentrales, setInclureCentrales] = useState(false);
@@ -168,7 +168,11 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
         ) : (
           <div className="text-[12px] text-slate-300">Aucun marché dans la sélection</div>
         )}
-        <div className="pt-1 text-[11px] text-cyan-300">Cliquer pour {regionActive === regionCode ? 'retirer le filtre' : 'filtrer sur la région'}</div>
+        <div className="pt-1 text-[11px] text-cyan-300">
+          {niveau === 'dep' && onDepartement
+            ? `Cliquer pour ${depActif === code ? 'retirer le filtre' : 'filtrer sur le département'}`
+            : `Cliquer pour ${regionActive === regionCode ? 'retirer le filtre' : 'filtrer sur la région'}`}
+        </div>
       </div>,
     );
   };
@@ -215,10 +219,17 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
   const zonesDrom = features.filter((f) => estDrom(f.properties.code));
   const codeRegionDe = (f) => (niveau === 'region' ? f.properties.code : f.properties.region);
 
+  // Zone mise en avant : le département filtré (en maille départements), sinon la région filtrée
+  const enAvant = (f) => {
+    if (depActif && niveau === 'dep') return f.properties.code === depActif;
+    if (regionActive) return codeRegionDe(f) === regionActive;
+    return null;
+  };
+
   const dessinerZone = (f) => {
     const code = f.properties.code;
     const v = valeurs.get(code);
-    const actif = regionActive && codeRegionDe(f) === regionActive;
+    const actif = enAvant(f);
     return (
       <path
         key={code}
@@ -226,20 +237,43 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
         fill={v && v.valeur > 0 ? echelle(v.valeur) : VIDE}
         stroke="#ffffff"
         strokeWidth={niveau === 'region' ? 1.2 : 0.6}
-        opacity={regionActive && !actif ? 0.45 : 1}
+        opacity={actif === false ? 0.45 : 1}
         className="cursor-pointer transition-opacity hover:opacity-80"
         onMouseMove={(e) => tipZone(e, f)}
         onMouseLeave={() => setTip(null)}
-        onClick={() => onRegion(regionActive === codeRegionDe(f) ? null : codeRegionDe(f))}
+        onClick={() =>
+          niveau === 'dep' && onDepartement
+            ? onDepartement(depActif === code ? null : code)
+            : onRegion(regionActive === codeRegionDe(f) ? null : codeRegionDe(f))
+        }
       />
     );
   };
 
   const contourActif = (liste, chemin) =>
-    regionActive &&
+    (regionActive || depActif) &&
     liste
-      .filter((f) => codeRegionDe(f) === regionActive)
-      .map((f) => <path key={`sel-${f.properties.code}`} d={chemin(f)} fill="none" stroke="#06b6d4" strokeWidth={2.2} pointerEvents="none" />);
+      .filter((f) => (regionActive && codeRegionDe(f) === regionActive) || (niveau === 'dep' && depActif && f.properties.code === depActif))
+      .map((f) => (
+        <path
+          key={`sel-${f.properties.code}`}
+          d={chemin(f)}
+          fill="none"
+          stroke="#06b6d4"
+          strokeWidth={niveau === 'dep' && f.properties.code === depActif ? 3 : 2.2}
+          vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
+        />
+      ));
+
+  // Département filtré, entouré aussi en maille régions
+  const contourDep = (encart) => {
+    if (!depActif || niveau === 'dep') return null;
+    const f = geo.departements.features.find((d) => d.properties.code === depActif);
+    if (!f || Boolean(encart) !== estDrom(depActif) || (encart && encart.dep !== depActif)) return null;
+    const d = encart ? encart.path(f) : metroPath(f);
+    return <path key={`dep-${depActif}`} d={d} fill="none" stroke="#06b6d4" strokeWidth={2.5} strokeDasharray="4 2" vectorEffect="non-scaling-stroke" pointerEvents="none" />;
+  };
 
   const dessinerMarqueur = (a, echelleK = 1) => {
     const pt = projeter(a);
@@ -247,7 +281,7 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
     const r = rayon(a.montant) / echelleK;
     const actif = acheteurActif === a.acheteur.id;
     const centrale = a.acheteur.type === 'centrale';
-    const estompe = regionActive && a.acheteur.region !== regionActive;
+    const estompe = (regionActive && a.acheteur.region !== regionActive) || (depActif && a.acheteur.dep !== depActif);
     const props = {
       fill: centrale ? COULEUR_CENTRALE : '#ffffff',
       stroke: actif ? '#06b6d4' : centrale ? '#ffffff' : ENCRE_MARQUEUR,
@@ -340,6 +374,7 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
           <g transform={transform.toString()}>
             {zonesMetro.map(dessinerZone)}
             {contourActif(zonesMetro, metroPath)}
+            {contourDep(null)}
             {acheteursMetro.map((a) => dessinerMarqueur(a, k))}
           </g>
         </g>
@@ -355,6 +390,7 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
               </text>
               {zones.map(dessinerZone)}
               {contourActif(zones, enc.path)}
+              {contourDep(enc)}
               {acheteursDrom.filter((a) => a.acheteur.region === enc.region).map((a) => dessinerMarqueur(a, 1))}
             </g>
           );
