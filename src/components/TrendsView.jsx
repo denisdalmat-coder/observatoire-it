@@ -10,17 +10,17 @@ import { titulaireIdentifie } from './CarteFiltres.jsx';
 const TOP_INITIAL = { mesure: 'montant', categorie: 'toutes', segment: 'tous', annee: 'toutes', identifies: true };
 const CHAMP = 'rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700';
 
-// Palette catégorielle validée pour fond sombre (ordre fixe ; gris « non déterminé » séparé par la luminosité)
-const SERIE = { s1: '#338ced', s2: '#e76624', s3: '#00a888' };
-const COULEUR_CATEGORIE = { GE: SERIE.s1, ETI: SERIE.s2, PME: SERIE.s3, ND: '#b4bcc8' };
-const AXE = { fontSize: 11, fill: '#93a3ba' };
-const GRILLE = 'rgba(255,255,255,0.08)';
-const LIGNE_AXE = { stroke: 'rgba(255,255,255,0.22)' };
-const CURSEUR = { fill: 'rgba(255,255,255,0.06)' };
-// Couleur de la surface (verre sur bleu nuit) : séparation entre segments empilés
-const SURFACE = '#172640';
-const ETIQUETTE = '#e2e8f0';
-const ETIQUETTE_SUR_BARRE = '#0b1424';
+// Palette catégorielle validée pour fond clair (ordre fixe ; gris « non déterminé » séparé par la luminosité)
+const SERIE = { s1: '#257de0', s2: '#f47230', s3: '#00b894' };
+const COULEUR_CATEGORIE = { GE: SERIE.s1, ETI: SERIE.s2, PME: SERIE.s3, ND: '#c2c2c2' };
+const AXE = { fontSize: 11, fill: '#64748b' };
+const GRILLE = 'rgba(15,23,42,0.08)';
+const LIGNE_AXE = { stroke: '#c2c2c2' };
+const CURSEUR = { fill: 'rgba(15,23,42,0.04)' };
+// Couleur de la surface des cartes : séparation entre segments empilés
+const SURFACE = '#ffffff';
+const ETIQUETTE = '#191919';
+const ETIQUETTE_SUR_BARRE = '#0b0b0b';
 
 function InfoBulle({ children }) {
   return <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg tabular">{children}</div>;
@@ -188,7 +188,7 @@ export default function TrendsView({ marches, onTitulaire }) {
                 <CartesianGrid vertical={false} stroke={GRILLE} />
                 <XAxis dataKey="annee" tick={AXE} tickLine={false} axisLine={LIGNE_AXE} />
                 <YAxis tickFormatter={(v) => pct(v)} tick={AXE} tickLine={false} axisLine={false} domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} width={44} />
-                <ReferenceLine x="2026" stroke={SERIE.s3} strokeDasharray="4 3" label={{ value: 'Loi Climat & Résilience (art. 35)', position: 'insideTopRight', fill: '#6ee7b7', fontSize: 10 }} />
+                <ReferenceLine x="2026" stroke={SERIE.s3} strokeDasharray="4 3" label={{ value: 'Loi Climat & Résilience (art. 35)', position: 'insideTopRight', fill: '#047857', fontSize: 10 }} />
                 <Tooltip
                   content={({ active, payload, label }) =>
                     active && payload?.length ? (
@@ -420,7 +420,7 @@ export default function TrendsView({ marches, onTitulaire }) {
                       <td className="py-2">
                         <div className="flex items-center gap-2">
                           <div className="h-2 w-24 rounded-full bg-slate-100">
-                            <div className="h-2 rounded-full bg-[#338ced]" style={{ width: `${(s.montant / max) * 100}%` }} />
+                            <div className="h-2 rounded-full bg-[#257de0]" style={{ width: `${(s.montant / max) * 100}%` }} />
                           </div>
                           <span>{euroCompact(s.montant)}</span>
                         </div>
