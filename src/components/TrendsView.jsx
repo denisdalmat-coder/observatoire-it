@@ -3,8 +3,12 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Toolti
 import { Info } from 'lucide-react';
 import { parAnnee, topTitulaires, repartitionCategories, frequenceCriteres, parSegment, concentrationParSegment } from '../lib/metier.js';
 import { euroCompact, pct, nombre } from '../lib/format.js';
-import { CATEGORIES_ENTREPRISE } from '../data/referentiels.js';
+import { CATEGORIES_ENTREPRISE, SEGMENTS } from '../data/referentiels.js';
 import { Carte, Segmented, SegmentIcon } from './ui.jsx';
+import { titulaireIdentifie } from './CarteFiltres.jsx';
+
+const TOP_INITIAL = { mesure: 'montant', categorie: 'toutes', segment: 'tous', annee: 'toutes', identifies: true };
+const CHAMP = 'rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700';
 
 // Palette catégorielle validée (ordre fixe) + séquentielle bleue
 const SERIE = { s1: '#257de0', s2: '#f47230', s3: '#00b894' };
@@ -49,10 +53,31 @@ function niveauHHI(h) {
   return { label: 'Fortement concentré', classe: 'text-red-700' };
 }
 
-export default function TrendsView({ marches }) {
+export default function TrendsView({ marches, onTitulaire }) {
   const [mesureOpex, setMesureOpex] = useState('montant');
+  const [top, setTop] = useState(TOP_INITIAL);
+  const majTop = (patch) => setTop((t) => ({ ...t, ...patch }));
   const annees = useMemo(() => parAnnee(marches), [marches]);
-  const titulaires = useMemo(() => topTitulaires(marches, 10), [marches]);
+  const anneesTop = useMemo(() => [...new Set(marches.map((m) => m.anneeNotification))].sort((a, b) => b - a), [marches]);
+  // Top 10 des titulaires, selon ses propres critères (taille, segment, année, mesure)
+  const classement = useMemo(() => {
+    const sel = marches.filter(
+      (m) =>
+        (top.categorie === 'toutes' || m.categorieTitulaire === top.categorie) &&
+        (top.segment === 'tous' || m.segment === top.segment) &&
+        (top.annee === 'toutes' || m.anneeNotification === Number(top.annee)) &&
+        (!top.identifies || titulaireIdentifie(m.titulaire)),
+    );
+    const tous = topTitulaires(sel, Infinity);
+    if (top.mesure === 'nombre') tous.sort((a, b) => b.nombre - a.nombre || b.montant - a.montant);
+    const liste = tous.slice(0, 10);
+    const total = sel.reduce((s, m) => s + (m.montantNet ?? m.montant), 0);
+    const part = top.mesure === 'nombre' ? (sel.length ? liste.reduce((s, t) => s + t.nombre, 0) / sel.length : null) : total ? liste.reduce((s, t) => s + t.montant, 0) / total : null;
+    return { liste, nbTitulaires: tous.length, part };
+  }, [marches, top]);
+  const titulaires = classement.liste;
+  const valeurTop = (v) => (top.mesure === 'nombre' ? `${nombre(v)} marché${v > 1 ? 's' : ''}` : euroCompact(v));
+  const topModifie = JSON.stringify(top) !== JSON.stringify(TOP_INITIAL);
   const categories = useMemo(() => repartitionCategories(marches), [marches]);
   const criteres = useMemo(() => frequenceCriteres(marches), [marches]);
   const segments = useMemo(() => parSegment(marches), [marches]);
@@ -211,39 +236,108 @@ export default function TrendsView({ marches }) {
         {/* 4. Top titulaires */}
         <Carte>
           <div className="px-4 pt-4">
-            <Titre titre="Top 10 des titulaires" valeur={titulaires[0]?.titulaire} detail={`en tête avec ${euroCompact(titulaires[0]?.montant)}`} />
+            <div className="flex items-start justify-between gap-3">
+              <Titre
+                titre="Top 10 des titulaires"
+                valeur={titulaires[0]?.titulaire}
+                detail={titulaires[0] ? `en tête avec ${valeurTop(titulaires[0][top.mesure])}` : null}
+              />
+              <Segmented
+                taille="xs"
+                label="Classer par"
+                valeur={top.mesure}
+                onChange={(mesure) => majTop({ mesure })}
+                options={[
+                  { id: 'montant', label: 'Montant' },
+                  { id: 'nombre', label: 'Nombre' },
+                ]}
+              />
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtres du Top 10">
+              <select value={top.categorie} onChange={(e) => majTop({ categorie: e.target.value })} className={CHAMP} aria-label="Taille du titulaire">
+                <option value="toutes">Toutes tailles</option>
+                {['GE', 'ETI', 'PME', 'ND'].map((c) => (
+                  <option key={c} value={c}>
+                    {c === 'GE' ? 'Grandes entreprises' : c === 'ND' ? 'Taille non déterminée' : c}
+                  </option>
+                ))}
+              </select>
+              <select value={top.segment} onChange={(e) => majTop({ segment: e.target.value })} className={CHAMP} aria-label="Segment">
+                <option value="tous">Tous segments</option>
+                {SEGMENTS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.court}
+                  </option>
+                ))}
+              </select>
+              <select value={top.annee} onChange={(e) => majTop({ annee: e.target.value })} className={CHAMP} aria-label="Année de notification">
+                <option value="toutes">Toutes années</option>
+                {anneesTop.map((a) => (
+                  <option key={a} value={a}>
+                    Notifiés en {a}
+                  </option>
+                ))}
+              </select>
+              <label className="flex items-center gap-1.5 text-[11px] text-slate-600" title="Écarte les titulaires sans nom publié ou réduits à leur numéro SIRET">
+                <input type="checkbox" checked={top.identifies} onChange={(e) => majTop({ identifies: e.target.checked })} className="accent-cyan-600" />
+                Titulaires identifiés
+              </label>
+              {topModifie && (
+                <button type="button" onClick={() => setTop(TOP_INITIAL)} className="text-[11px] font-medium text-cyan-700 hover:underline">
+                  Réinitialiser
+                </button>
+              )}
+            </div>
             <div className="mt-2">
-              <Legende items={['GE', 'ETI', 'PME'].map((c) => ({ label: CATEGORIES_ENTREPRISE[c], couleur: COULEUR_CATEGORIE[c] }))} />
+              <Legende items={['GE', 'ETI', 'PME', 'ND'].map((c) => ({ label: CATEGORIES_ENTREPRISE[c], couleur: COULEUR_CATEGORIE[c] }))} />
             </div>
           </div>
-          <div className="h-80 px-2 pt-2 pb-3">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={titulaires} layout="vertical" margin={{ top: 4, right: 64, bottom: 0, left: 8 }}>
-                <CartesianGrid horizontal={false} stroke={GRILLE} />
-                <XAxis type="number" tickFormatter={euroCompact} tick={AXE} tickLine={false} axisLine={false} />
-                <YAxis type="category" dataKey="titulaire" tick={AXE} tickLine={false} axisLine={false} width={170} />
-                <Tooltip
-                  cursor={{ fill: 'rgba(15,23,42,0.04)' }}
-                  content={({ active, payload }) =>
-                    active && payload?.length ? (
-                      <InfoBulle>
-                        <div className="font-semibold">{payload[0].payload.titulaire}</div>
-                        <div>
-                          {CATEGORIES_ENTREPRISE[payload[0].payload.categorie]} · {euroCompact(payload[0].payload.montant)} · {payload[0].payload.nombre} marchés
-                        </div>
-                      </InfoBulle>
-                    ) : null
-                  }
-                />
-                <Bar dataKey="montant" radius={[0, 4, 4, 0]} barSize={16} isAnimationActive={false}>
-                  {titulaires.map((t) => (
-                    <Cell key={t.titulaire} fill={COULEUR_CATEGORIE[t.categorie] ?? COULEUR_CATEGORIE.ND} />
-                  ))}
-                  <LabelList dataKey="montant" position="right" formatter={euroCompact} style={{ fill: '#191919', fontSize: 11 }} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {titulaires.length ? (
+            <>
+              <div className="px-2 pt-2" style={{ height: Math.max(140, titulaires.length * 30 + 30) }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={titulaires} layout="vertical" margin={{ top: 4, right: 72, bottom: 0, left: 8 }}>
+                    <CartesianGrid horizontal={false} stroke={GRILLE} />
+                    <XAxis type="number" tickFormatter={top.mesure === 'nombre' ? nombre : euroCompact} tick={AXE} tickLine={false} axisLine={false} allowDecimals={false} />
+                    <YAxis type="category" dataKey="titulaire" tick={AXE} tickLine={false} axisLine={false} width={170} />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(15,23,42,0.04)' }}
+                      content={({ active, payload }) =>
+                        active && payload?.length ? (
+                          <InfoBulle>
+                            <div className="font-semibold">{payload[0].payload.titulaire}</div>
+                            <div>
+                              {CATEGORIES_ENTREPRISE[payload[0].payload.categorie] ?? CATEGORIES_ENTREPRISE.ND} · {euroCompact(payload[0].payload.montant)} · {nombre(payload[0].payload.nombre)} marchés
+                            </div>
+                            {onTitulaire && <div className="mt-1 text-cyan-700">Cliquer pour voir ses marchés sur la carte</div>}
+                          </InfoBulle>
+                        ) : null
+                      }
+                    />
+                    <Bar
+                      dataKey={top.mesure}
+                      radius={[0, 4, 4, 0]}
+                      barSize={16}
+                      isAnimationActive={false}
+                      cursor={onTitulaire ? 'pointer' : undefined}
+                      onClick={(d) => onTitulaire?.(d?.titulaire ?? d?.payload?.titulaire)}
+                    >
+                      {titulaires.map((t) => (
+                        <Cell key={t.titulaire} fill={COULEUR_CATEGORIE[t.categorie] ?? COULEUR_CATEGORIE.ND} />
+                      ))}
+                      <LabelList dataKey={top.mesure} position="right" formatter={top.mesure === 'nombre' ? nombre : euroCompact} style={{ fill: '#191919', fontSize: 11 }} />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <p className="px-4 pt-1 pb-3 text-[10px] text-slate-400">
+                Ces {titulaires.length} titulaires réunissent {pct(classement.part)} {top.mesure === 'nombre' ? 'des marchés' : 'du montant'} de la sélection ({nombre(classement.nbTitulaires)} titulaires au total).
+                {onTitulaire && ' Cliquer une barre pour voir les marchés du titulaire sur la carte.'}
+              </p>
+            </>
+          ) : (
+            <p className="px-4 pt-6 pb-8 text-center text-xs text-slate-500">Aucun titulaire ne correspond à ces critères.</p>
+          )}
         </Carte>
 
         {/* 5. PME / ETI / GE */}
