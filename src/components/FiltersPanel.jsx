@@ -6,7 +6,8 @@ import { SegmentIcon, TypeIcon } from './ui.jsx';
 
 function Groupe({ titre, aide, children, action }) {
   return (
-    <fieldset className="border-t border-slate-100 px-4 py-3">
+    // min-w-0 : un fieldset ne rétrécit pas sous son contenu par défaut (menu « Territoire » au libellé long)
+    <fieldset className="min-w-0 border-t border-slate-100 px-4 py-3">
       <div className="mb-2 flex items-center justify-between">
         <legend className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">{titre}</legend>
         {action}
@@ -29,7 +30,8 @@ function Case({ coche, onChange, children, compte }) {
 
 const basculer = (liste, id) => (liste.includes(id) ? liste.filter((x) => x !== id) : [...liste, id]);
 
-export default function FiltersPanel({ filtres, setFiltres, marchesBase }) {
+// avecRecherche : false quand la recherche est déjà proposée ailleurs (barre du haut)
+export default function FiltersPanel({ filtres, setFiltres, marchesBase, avecRecherche = true }) {
   const maj = (patch) => setFiltres((f) => ({ ...f, ...patch }));
 
   // Comptes indicatifs sur le jeu complet (hors filtres)
@@ -62,18 +64,20 @@ export default function FiltersPanel({ filtres, setFiltres, marchesBase }) {
         </button>
       </div>
 
-      <div className="px-4 pb-3">
-        <label className="relative block">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-          <input
-            type="search"
-            value={filtres.recherche}
-            onChange={(e) => maj({ recherche: e.target.value })}
-            placeholder="Acheteur, titulaire, objet, CPV…"
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pr-2 pl-8 text-sm outline-none placeholder:text-slate-400 focus:border-cyan-500 focus:bg-white focus:ring-2 focus:ring-cyan-100"
-          />
-        </label>
-      </div>
+      {avecRecherche && (
+        <div className="px-4 pb-3">
+          <label className="relative block">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input
+              type="search"
+              value={filtres.recherche}
+              onChange={(e) => maj({ recherche: e.target.value })}
+              placeholder="Acheteur, titulaire, objet, CPV…"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pr-2 pl-8 text-sm outline-none placeholder:text-slate-400 focus:border-cyan-500 focus:bg-white focus:ring-2 focus:ring-cyan-100"
+            />
+          </label>
+        </div>
+      )}
 
       <Groupe titre="Renouvellements" aide="Échéance = date de notification + durée (DECP).">
         <input
