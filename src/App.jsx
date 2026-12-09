@@ -20,6 +20,7 @@ import CadreView from './components/CadreView.jsx';
 import ImportDialog from './components/ImportDialog.jsx';
 import AcheteursView from './components/AcheteursView.jsx';
 import FicheAcheteur from './components/FicheAcheteur.jsx';
+import CarteFiltres, { FILTRES_CARTE_INITIAUX, filtrerCarte, filtresCarteActifs } from './components/CarteFiltres.jsx';
 
 const ONGLETS = [
   { id: 'carte', label: 'Carte', icon: MapIcon },
@@ -64,6 +65,8 @@ export default function App() {
   const [nouvellePublication, setNouvellePublication] = useState(null);
   const chargementManuel = useRef(false);
   const [filtres, setFiltres] = useState(FILTRES_INITIAUX);
+  // Filtres propres à l'onglet Carte (urgence, département, montant, titulaire sortant)
+  const [filtresCarte, setFiltresCarte] = useState(FILTRES_CARTE_INITIAUX);
   const [onglet, setOnglet] = useState(ongletDepuisAdresse);
   const [acheteurActif, setAcheteurActif] = useState(null);
   // Fiche acheteur ouverte (identifiant), par-dessus n'importe quel onglet
@@ -93,12 +96,35 @@ export default function App() {
   const pourTendances = useMemo(() => filtrer(base, filtres, today, { ignorerHorizon: true }), [base, filtres, today]);
   // La carte garde toutes les régions visibles : la région filtrée est mise en avant, les autres estompées.
   const pourCarte = useMemo(() => filtrer(base, filtres, today, { ignorerRegion: true }), [base, filtres, today]);
-  const kpis = useMemo(() => indicateurs(filtres_, today), [filtres_, today]);
+  // Onglet Carte : ses propres filtres s'ajoutent (la carte garde aussi tous les départements visibles)
+  const surCarte = onglet === 'carte';
+  const carteFiltree = filtresCarteActifs(filtresCarte);
+  const listeCarte = useMemo(() => filtrerCarte(filtres_, filtresCarte), [filtres_, filtresCarte]);
+  const fondCarte = useMemo(() => filtrerCarte(pourCarte, filtresCarte, { ignorerDepartement: true }), [pourCarte, filtresCarte]);
+  const selection = surCarte ? listeCarte : filtres_;
+  const kpis = useMemo(() => indicateurs(selection, today), [selection, today]);
 
   const setRegion = (region) => setFiltres((f) => ({ ...f, region }));
+  // Un département d'une autre région que celle filtrée fait passer le filtre de région sur la sienne
+  const setDepartement = (departement) => {
+    const regionDep = departement ? geo?.depVersRegion.get(departement) : null;
+    if (regionDep && filtres.region && filtres.region !== regionDep) setRegion(regionDep);
+    setFiltresCarte((f) => ({ ...f, departement }));
+  };
+  // Région changée depuis le panneau ou la carte : le département retenu doit en faire partie
+  useEffect(() => {
+    if (!filtres.region || !filtresCarte.departement || !geo) return;
+    if (geo.depVersRegion.get(filtresCarte.departement) !== filtres.region) setFiltresCarte((f) => ({ ...f, departement: null }));
+  }, [filtres.region, filtresCarte.departement, geo]);
   const choisirAcheteur = (id) => {
     setAcheteurActif(id);
     if (id && onglet !== 'carte') setOnglet('carte');
+  };
+  // Depuis le Top 10 des titulaires : la carte montre les marchés de ce titulaire
+  const voirTitulaire = (titulaire) => {
+    setFiltresCarte({ ...FILTRES_CARTE_INITIAUX, titulaire });
+    setAcheteurActif(null);
+    setOnglet('carte');
   };
   const voirSurCarte = (id) => {
     setFiche(null);
@@ -109,6 +135,7 @@ export default function App() {
     setSource(sourceDepuis(entree));
     // Source officielle (volumineuse) : on ouvre sur les marchés actifs, cœur du radar ; fichier : tout l'historique
     setFiltres({ ...FILTRES_INITIAUX, horizon: entree.officiel ? 'actifs' : 'tous' });
+    setFiltresCarte(FILTRES_CARTE_INITIAUX);
     setAcheteurActif(null);
     setFiche(null);
   };
@@ -130,6 +157,7 @@ export default function App() {
     chargementManuel.current = true;
     setSource(SOURCE_DEMO);
     setFiltres(FILTRES_INITIAUX);
+    setFiltresCarte(FILTRES_CARTE_INITIAUX);
     setFiche(null);
     setNouvellePublication(null);
     effacerSource()
@@ -331,29 +359,48 @@ export default function App() {
 
           {onglet !== 'cadre' && <KpiStrip k={kpis} />}
 
-          {(filtresActifs || filtres.region) && onglet !== 'cadre' && (
+          {(filtresActifs || (surCarte && carteFiltree)) && onglet !== 'cadre' && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span>
-                <strong className="text-slate-900">{nombre(filtres_.length)}</strong> marchés sur {nombre(base.length)}
+                <strong className="text-slate-900">{nombre(selection.length)}</strong> marchés sur {nombre(base.length)}
               </span>
               {filtres.region && (
                 <button type="button" onClick={() => setRegion(null)} className="inline-flex items-center gap-1 rounded-full bg-cyan-100 px-2 py-0.5 font-medium text-cyan-900 hover:bg-cyan-200">
                   {REGIONS[filtres.region]} <X className="size-3" />
                 </button>
               )}
+              {surCarte && filtresCarte.departement && (
+                <button type="button" onClick={() => setDepartement(null)} className="inline-flex items-center gap-1 rounded-full bg-cyan-100 px-2 py-0.5 font-medium text-cyan-900 hover:bg-cyan-200">
+                  {filtresCarte.departement} · {geo?.nomsDep.get(filtresCarte.departement)} <X className="size-3" />
+                </button>
+              )}
+              {surCarte && filtresCarte.titulaire.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setFiltresCarte((f) => ({ ...f, titulaire: '' }))}
+                  className="inline-flex items-center gap-1 rounded-full bg-cyan-100 px-2 py-0.5 font-medium text-cyan-900 hover:bg-cyan-200"
+                >
+                  Titulaire : {filtresCarte.titulaire.trim()} <X className="size-3" />
+                </button>
+              )}
             </div>
           )}
 
+          {onglet === 'carte' && <CarteFiltres filtres={filtresCarte} setFiltres={setFiltresCarte} marches={filtres_} geo={geo} region={filtres.region} onDepartement={setDepartement} />}
+
           {onglet === 'carte' && (
-            <div className="grid min-h-[560px] flex-1 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
+            // Écran étroit (carte puis liste empilées) : hauteur du contenu, pour que le pied de page ne chevauche pas la liste
+            <div className="grid min-h-[560px] shrink-0 gap-3 xl:flex-1 xl:shrink xl:grid-cols-[minmax(0,1fr)_360px]">
               <section className="relative min-h-[520px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="Carte">
                 {geo ? (
                   <FranceMap
                     geo={geo}
-                    marches={pourCarte}
+                    marches={fondCarte}
                     today={today}
                     regionActive={filtres.region}
                     onRegion={setRegion}
+                    depActif={filtresCarte.departement}
+                    onDepartement={setDepartement}
                     acheteurActif={acheteurActif}
                     onAcheteur={choisirAcheteur}
                   />
@@ -370,12 +417,19 @@ export default function App() {
                 )}
               </section>
               <section className="max-h-[calc(100vh-200px)] min-h-[420px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                <DetailPanel marches={filtres_} marchesFiche={pourCarte} acheteurActif={acheteurActif} onAcheteur={choisirAcheteur} onFiche={setFiche} regionActive={filtres.region} />
+                <DetailPanel
+                  marches={listeCarte}
+                  marchesFiche={fondCarte}
+                  acheteurActif={acheteurActif}
+                  onAcheteur={choisirAcheteur}
+                  onFiche={setFiche}
+                  lieu={filtresCarte.departement ? `${geo?.nomsDep.get(filtresCarte.departement) ?? filtresCarte.departement} (${filtresCarte.departement})` : filtres.region ? REGIONS[filtres.region] : 'France entière'}
+                />
               </section>
             </div>
           )}
 
-          {onglet === 'tendances' && <TrendsView marches={pourTendances} />}
+          {onglet === 'tendances' && <TrendsView marches={pourTendances} onTitulaire={voirTitulaire} />}
           {onglet === 'radar' && <RadarView marches={filtres_} today={today} onFiche={setFiche} />}
           {onglet === 'acheteurs' && <AcheteursView marches={filtres_} today={today} onFiche={setFiche} />}
           {onglet === 'cadre' && <CadreView />}
