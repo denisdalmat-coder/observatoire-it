@@ -10,11 +10,17 @@ import { titulaireIdentifie } from './CarteFiltres.jsx';
 const TOP_INITIAL = { mesure: 'montant', categorie: 'toutes', segment: 'tous', annee: 'toutes', identifies: true };
 const CHAMP = 'rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700';
 
-// Palette catégorielle validée (ordre fixe) + séquentielle bleue
-const SERIE = { s1: '#257de0', s2: '#f47230', s3: '#00b894' };
-const COULEUR_CATEGORIE = { GE: SERIE.s1, ETI: SERIE.s2, PME: SERIE.s3, ND: '#c2c2c2' };
-const AXE = { fontSize: 11, fill: '#666666' };
-const GRILLE = '#e7e7e7';
+// Palette catégorielle validée pour fond sombre (ordre fixe ; gris « non déterminé » séparé par la luminosité)
+const SERIE = { s1: '#338ced', s2: '#e76624', s3: '#00a888' };
+const COULEUR_CATEGORIE = { GE: SERIE.s1, ETI: SERIE.s2, PME: SERIE.s3, ND: '#b4bcc8' };
+const AXE = { fontSize: 11, fill: '#93a3ba' };
+const GRILLE = 'rgba(255,255,255,0.08)';
+const LIGNE_AXE = { stroke: 'rgba(255,255,255,0.22)' };
+const CURSEUR = { fill: 'rgba(255,255,255,0.06)' };
+// Couleur de la surface (verre sur bleu nuit) : séparation entre segments empilés
+const SURFACE = '#172640';
+const ETIQUETTE = '#e2e8f0';
+const ETIQUETTE_SUR_BARRE = '#0b1424';
 
 function InfoBulle({ children }) {
   return <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg tabular">{children}</div>;
@@ -140,10 +146,10 @@ export default function TrendsView({ marches, onTitulaire }) {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={donneesOpex} margin={{ top: 12, right: 12, bottom: 0, left: 0 }} barCategoryGap="28%">
                 <CartesianGrid vertical={false} stroke={GRILLE} />
-                <XAxis dataKey="annee" tick={AXE} tickLine={false} axisLine={{ stroke: '#c2c2c2' }} />
+                <XAxis dataKey="annee" tick={AXE} tickLine={false} axisLine={LIGNE_AXE} />
                 <YAxis tickFormatter={(v) => pct(v)} tick={AXE} tickLine={false} axisLine={false} domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} width={44} />
                 <Tooltip
-                  cursor={{ fill: 'rgba(15,23,42,0.04)' }}
+                  cursor={CURSEUR}
                   content={({ active, payload, label }) =>
                     active && payload?.length ? (
                       <InfoBulle>
@@ -158,9 +164,9 @@ export default function TrendsView({ marches, onTitulaire }) {
                     ) : null
                   }
                 />
-                <Bar dataKey="CapEx" stackId="a" fill={SERIE.s1} stroke="#ffffff" strokeWidth={1} isAnimationActive={false} />
-                <Bar dataKey="OpEx" stackId="a" fill={SERIE.s2} stroke="#ffffff" strokeWidth={1} radius={[4, 4, 0, 0]} isAnimationActive={false}>
-                  <LabelList dataKey="OpEx" position="insideTop" formatter={(v) => (v >= 0.12 ? pct(v) : '')} style={{ fill: '#0b0b0b', fontSize: 10, fontWeight: 600 }} />
+                <Bar dataKey="CapEx" stackId="a" fill={SERIE.s1} stroke={SURFACE} strokeWidth={1} isAnimationActive={false} />
+                <Bar dataKey="OpEx" stackId="a" fill={SERIE.s2} stroke={SURFACE} strokeWidth={1} radius={[4, 4, 0, 0]} isAnimationActive={false}>
+                  <LabelList dataKey="OpEx" position="insideTop" formatter={(v) => (v >= 0.12 ? pct(v) : '')} style={{ fill: ETIQUETTE_SUR_BARRE, fontSize: 10, fontWeight: 600 }} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -180,9 +186,9 @@ export default function TrendsView({ marches, onTitulaire }) {
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={donneesEnv} margin={{ top: 16, right: 20, bottom: 0, left: 0 }}>
                 <CartesianGrid vertical={false} stroke={GRILLE} />
-                <XAxis dataKey="annee" tick={AXE} tickLine={false} axisLine={{ stroke: '#c2c2c2' }} />
+                <XAxis dataKey="annee" tick={AXE} tickLine={false} axisLine={LIGNE_AXE} />
                 <YAxis tickFormatter={(v) => pct(v)} tick={AXE} tickLine={false} axisLine={false} domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} width={44} />
-                <ReferenceLine x="2026" stroke="#00b894" strokeDasharray="4 3" label={{ value: 'Loi Climat & Résilience (art. 35)', position: 'insideTopRight', fill: '#047857', fontSize: 10 }} />
+                <ReferenceLine x="2026" stroke={SERIE.s3} strokeDasharray="4 3" label={{ value: 'Loi Climat & Résilience (art. 35)', position: 'insideTopRight', fill: '#6ee7b7', fontSize: 10 }} />
                 <Tooltip
                   content={({ active, payload, label }) =>
                     active && payload?.length ? (
@@ -195,7 +201,7 @@ export default function TrendsView({ marches, onTitulaire }) {
                     ) : null
                   }
                 />
-                <Line type="monotone" dataKey="part" stroke={SERIE.s1} strokeWidth={2} dot={{ r: 4, fill: SERIE.s1, stroke: '#fff', strokeWidth: 2 }} activeDot={{ r: 6 }} isAnimationActive={false} />
+                <Line type="monotone" dataKey="part" stroke={SERIE.s1} strokeWidth={2} dot={{ r: 4, fill: SERIE.s1, stroke: SURFACE, strokeWidth: 2 }} activeDot={{ r: 6 }} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -213,7 +219,7 @@ export default function TrendsView({ marches, onTitulaire }) {
                 <XAxis type="number" tick={AXE} tickLine={false} axisLine={false} allowDecimals={false} />
                 <YAxis type="category" dataKey="label" tick={AXE} tickLine={false} axisLine={false} width={210} />
                 <Tooltip
-                  cursor={{ fill: 'rgba(15,23,42,0.04)' }}
+                  cursor={CURSEUR}
                   content={({ active, payload }) =>
                     active && payload?.length ? (
                       <InfoBulle>
@@ -225,8 +231,8 @@ export default function TrendsView({ marches, onTitulaire }) {
                     ) : null
                   }
                 />
-                <Bar dataKey="nombre" fill="#00b894" radius={[0, 4, 4, 0]} barSize={16} isAnimationActive={false}>
-                  <LabelList dataKey="nombre" position="right" style={{ fill: '#191919', fontSize: 11 }} />
+                <Bar dataKey="nombre" fill={SERIE.s3} radius={[0, 4, 4, 0]} barSize={16} isAnimationActive={false}>
+                  <LabelList dataKey="nombre" position="right" style={{ fill: ETIQUETTE, fontSize: 11 }} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -301,7 +307,7 @@ export default function TrendsView({ marches, onTitulaire }) {
                     <XAxis type="number" tickFormatter={top.mesure === 'nombre' ? nombre : euroCompact} tick={AXE} tickLine={false} axisLine={false} allowDecimals={false} />
                     <YAxis type="category" dataKey="titulaire" tick={AXE} tickLine={false} axisLine={false} width={170} />
                     <Tooltip
-                      cursor={{ fill: 'rgba(15,23,42,0.04)' }}
+                      cursor={CURSEUR}
                       content={({ active, payload }) =>
                         active && payload?.length ? (
                           <InfoBulle>
@@ -325,7 +331,7 @@ export default function TrendsView({ marches, onTitulaire }) {
                       {titulaires.map((t) => (
                         <Cell key={t.titulaire} fill={COULEUR_CATEGORIE[t.categorie] ?? COULEUR_CATEGORIE.ND} />
                       ))}
-                      <LabelList dataKey={top.mesure} position="right" formatter={top.mesure === 'nombre' ? nombre : euroCompact} style={{ fill: '#191919', fontSize: 11 }} />
+                      <LabelList dataKey={top.mesure} position="right" formatter={top.mesure === 'nombre' ? nombre : euroCompact} style={{ fill: ETIQUETTE, fontSize: 11 }} />
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
@@ -358,7 +364,7 @@ export default function TrendsView({ marches, onTitulaire }) {
                 <XAxis type="number" domain={[0, 1]} tickFormatter={(v) => pct(v)} tick={AXE} tickLine={false} axisLine={false} ticks={[0, 0.25, 0.5, 0.75, 1]} />
                 <YAxis type="category" dataKey="mesure" tick={AXE} tickLine={false} axisLine={false} width={70} />
                 <Tooltip
-                  cursor={{ fill: 'rgba(15,23,42,0.04)' }}
+                  cursor={CURSEUR}
                   content={({ active, payload, label }) =>
                     active && payload?.length ? (
                       <InfoBulle>
@@ -373,8 +379,8 @@ export default function TrendsView({ marches, onTitulaire }) {
                   }
                 />
                 {['GE', 'ETI', 'PME', 'ND'].map((c, i, arr) => (
-                  <Bar key={c} dataKey={c} stackId="cat" fill={COULEUR_CATEGORIE[c]} stroke="#ffffff" strokeWidth={1} radius={i === arr.length - 1 ? [0, 4, 4, 0] : 0} isAnimationActive={false}>
-                    <LabelList dataKey={c} position="center" formatter={(v) => (v >= 0.08 ? pct(v) : '')} style={{ fill: c === 'GE' ? '#ffffff' : '#0b0b0b', fontSize: 10, fontWeight: 600 }} />
+                  <Bar key={c} dataKey={c} stackId="cat" fill={COULEUR_CATEGORIE[c]} stroke={SURFACE} strokeWidth={1} radius={i === arr.length - 1 ? [0, 4, 4, 0] : 0} isAnimationActive={false}>
+                    <LabelList dataKey={c} position="center" formatter={(v) => (v >= 0.08 ? pct(v) : '')} style={{ fill: ETIQUETTE_SUR_BARRE, fontSize: 10, fontWeight: 600 }} />
                   </Bar>
                 ))}
               </BarChart>
@@ -414,7 +420,7 @@ export default function TrendsView({ marches, onTitulaire }) {
                       <td className="py-2">
                         <div className="flex items-center gap-2">
                           <div className="h-2 w-24 rounded-full bg-slate-100">
-                            <div className="h-2 rounded-full bg-[#257de0]" style={{ width: `${(s.montant / max) * 100}%` }} />
+                            <div className="h-2 rounded-full bg-[#338ced]" style={{ width: `${(s.montant / max) * 100}%` }} />
                           </div>
                           <span>{euroCompact(s.montant)}</span>
                         </div>
