@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b1f3a'/><path d='M9 22l5-12 4 8 3-5 3 9' stroke='%2322d3ee' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
+    <title>Observatoire IT · Commande publique</title>
+    <script>
+      // Ouvert comme onglet de l'application Teams (?teams=1) : la page se signale à Teams.
+      // Ailleurs (navigateur, fichier autonome), rien n'est chargé.
+      if (/[?&]teams=1(&|$)/.test(location.search) && window.parent !== window) {
+        var sdk = document.createElement('script');
+        sdk.src = 'https://res.cdn.office.net/teams-js/2.60.0/js/MicrosoftTeams.min.js';
+        sdk.integrity = 'sha384-oM1pbPWSxyAWgEVI9GzHDR2xzdMMehbAdsl9cH5emcTxX9Qr/kE4IS/Ld5IdcLmy';
+        sdk.crossOrigin = 'anonymous';
+        sdk.onload = function () {
+          window.microsoftTeams.app.initialize().catch(function () {});
+        };
+        document.head.appendChild(sdk);
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

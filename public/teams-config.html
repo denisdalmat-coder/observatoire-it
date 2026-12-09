@@ -1,0 +1,156 @@
+<!doctype html>
+<!--
+  Page de configuration de l'onglet Teams (application « Observatoire IT »).
+  Teams l'affiche quand on ajoute l'onglet à un canal ou à une conversation :
+  on choisit la vue d'ouverture, puis « Enregistrer ». L'adresse du site est déduite
+  de celle de cette page : rien à modifier lors de la publication.
+-->
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Observatoire IT · ajout de l'onglet Teams</title>
+    <script
+      src="https://res.cdn.office.net/teams-js/2.60.0/js/MicrosoftTeams.min.js"
+      integrity="sha384-oM1pbPWSxyAWgEVI9GzHDR2xzdMMehbAdsl9cH5emcTxX9Qr/kE4IS/Ld5IdcLmy"
+      crossorigin="anonymous"
+    ></script>
+    <style>
+      :root {
+        --fond: #ffffff;
+        --texte: #1e293b;
+        --discret: #64748b;
+        --bord: #cbd5e1;
+        --accent: #0e7490;
+        --choix: #ecfeff;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+      }
+      :root[data-theme='dark'],
+      :root[data-theme='contrast'] {
+        --fond: #1f1f1f;
+        --texte: #f1f5f9;
+        --discret: #a1a1aa;
+        --bord: #3f3f46;
+        --accent: #22d3ee;
+        --choix: #164e63;
+      }
+      body {
+        margin: 0;
+        padding: 20px 24px;
+        background: var(--fond);
+        color: var(--texte);
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 18px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 16px;
+        color: var(--discret);
+      }
+      fieldset {
+        margin: 0 0 16px;
+        padding: 0;
+        border: 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 8px;
+      }
+      legend {
+        margin-bottom: 8px;
+        font-weight: 600;
+      }
+      label {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 10px 12px;
+        border: 1px solid var(--bord);
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      label:has(input:checked) {
+        border-color: var(--accent);
+        background: var(--choix);
+      }
+      label span {
+        display: block;
+        font-size: 12px;
+        color: var(--discret);
+      }
+      input {
+        margin-top: 3px;
+        accent-color: var(--accent);
+      }
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Observatoire IT de la commande publique</h1>
+    <p>Marchés publics informatiques, renouvellements à venir et fiches acheteurs. Données mises à jour chaque nuit.</p>
+
+    <fieldset>
+      <legend>Vue d'ouverture de l'onglet</legend>
+      <label><input type="radio" name="vue" value="carte" checked />
+        <div>Carte<span>Marchés par région et par acheteur</span></div></label>
+      <label><input type="radio" name="vue" value="radar" />
+        <div>Radar des renouvellements<span>Échéances, sourcing ouvert, publications imminentes</span></div></label>
+      <label><input type="radio" name="vue" value="acheteurs" />
+        <div>Acheteurs<span>Activité et coordonnées</span></div></label>
+      <label><input type="radio" name="vue" value="tendances" />
+        <div>Tendances<span>Évolution des volumes et des segments</span></div></label>
+    </fieldset>
+
+    <p id="consigne">Cliquez sur <strong>Enregistrer</strong> pour ajouter l'onglet.</p>
+    <p id="hors-teams" hidden>
+      Cette page sert à ajouter l'observatoire comme onglet dans Microsoft Teams.
+      <a href="./">Ouvrir l'observatoire</a>
+    </p>
+
+    <script>
+      (function () {
+        var base = new URL('./', location.href).href;
+        var noms = { carte: 'Observatoire IT', radar: 'Radar IT', acheteurs: 'Acheteurs IT', tendances: 'Tendances IT' };
+        var teams = window.microsoftTeams;
+        function horsTeams() {
+          document.getElementById('hors-teams').hidden = false;
+          document.getElementById('consigne').hidden = true;
+        }
+        if (!teams || window.parent === window) return horsTeams();
+        // Hors de Teams (page intégrée ailleurs), l'initialisation ne répond jamais
+        var delai = setTimeout(horsTeams, 8000);
+
+        teams.app
+          .initialize()
+          .then(function () {
+            clearTimeout(delai);
+            teams.app.getContext().then(function (ctx) {
+              document.documentElement.dataset.theme = ctx.app.theme;
+            }).catch(function () {});
+            teams.app.registerOnThemeChangeHandler(function (theme) {
+              document.documentElement.dataset.theme = theme;
+            });
+            teams.pages.config.registerOnSaveHandler(function (evt) {
+              var vue = document.querySelector('input[name=vue]:checked').value;
+              teams.pages.config
+                .setConfig({
+                  entityId: 'observatoire-' + vue,
+                  contentUrl: base + '?teams=1&vue=' + vue,
+                  websiteUrl: base + '?vue=' + vue,
+                  suggestedDisplayName: noms[vue],
+                })
+                .then(function () { evt.notifySuccess(); })
+                .catch(function (e) { evt.notifyFailure(String((e && e.message) || e)); });
+            });
+            teams.pages.config.setValidityState(true);
+          })
+          .catch(horsTeams);
+      })();
+    </script>
+  </body>
+</html>

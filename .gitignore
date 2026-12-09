@@ -1,0 +1,8 @@
+node_modules/
+dist/
+autonome/
+# Produits par la mise à jour nocturne (publiés avec le site, pas dans le dépôt)
+public/donnees.json
+public/resume.json
+public/radar.csv
+public/acheteurs.csv

@@ -1,0 +1,31 @@
+{
+  "name": "observatoire-marches-it",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Observatoire cartographique des marchés publics IT & Infrastructure (France + DROM)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "autonome": "vite build && node scripts/build-autonome.mjs",
+    "geo": "node scripts/prepare-geo.mjs"
+  },
+  "dependencies": {
+    "d3-geo": "^3.1.2",
+    "d3-scale": "^4.0.3",
+    "d3-selection": "^3.0.1",
+    "d3-zoom": "^3.0.1",
+    "lucide-react": "^1.89.0",
+    "papaparse": "^5.7.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.2"
+  }
+}
