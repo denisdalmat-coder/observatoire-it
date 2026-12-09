@@ -16,12 +16,14 @@ const METRO_BOX = [
   [205, 16],
   [W - 16, H - 16],
 ];
-// Rampe séquentielle bleue (une seule teinte, clair → foncé)
-const RAMPE = ['#cce3fd', '#84b9f3', '#338ced', '#1b64be', '#0e3d7e'];
+// Rampe séquentielle bleue pour fond sombre (une seule teinte : faibles valeurs foncées, fortes valeurs claires)
+const RAMPE = ['#0f4a96', '#1b64be', '#338ced', '#6aabf1', '#b6d5f8'];
 const RAMPE_PAR_CLASSES = { 1: [2], 2: [1, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4] };
-const VIDE = '#eef2f7';
+const VIDE = '#243149';
 const ENCRE_MARQUEUR = '#0b1f3a';
 const COULEUR_CENTRALE = '#f47230';
+const SEPARATION = '#081427';
+const SELECTION = '#22d3ee';
 
 const METRIQUES = [
   { id: 'montant', label: 'Montant attribué' },
@@ -235,7 +237,7 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
         key={code}
         d={cheminZone(f)}
         fill={v && v.valeur > 0 ? echelle(v.valeur) : VIDE}
-        stroke="#ffffff"
+        stroke={SEPARATION}
         strokeWidth={niveau === 'region' ? 1.2 : 0.6}
         opacity={actif === false ? 0.45 : 1}
         className="cursor-pointer transition-opacity hover:opacity-80"
@@ -259,7 +261,7 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
           key={`sel-${f.properties.code}`}
           d={chemin(f)}
           fill="none"
-          stroke="#06b6d4"
+          stroke={SELECTION}
           strokeWidth={niveau === 'dep' && f.properties.code === depActif ? 3 : 2.2}
           vectorEffect="non-scaling-stroke"
           pointerEvents="none"
@@ -272,7 +274,7 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
     const f = geo.departements.features.find((d) => d.properties.code === depActif);
     if (!f || Boolean(encart) !== estDrom(depActif) || (encart && encart.dep !== depActif)) return null;
     const d = encart ? encart.path(f) : metroPath(f);
-    return <path key={`dep-${depActif}`} d={d} fill="none" stroke="#06b6d4" strokeWidth={2.5} strokeDasharray="4 2" vectorEffect="non-scaling-stroke" pointerEvents="none" />;
+    return <path key={`dep-${depActif}`} d={d} fill="none" stroke={SELECTION} strokeWidth={2.5} strokeDasharray="4 2" vectorEffect="non-scaling-stroke" pointerEvents="none" />;
   };
 
   const dessinerMarqueur = (a, echelleK = 1) => {
@@ -284,7 +286,7 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
     const estompe = (regionActive && a.acheteur.region !== regionActive) || (depActif && a.acheteur.dep !== depActif);
     const props = {
       fill: centrale ? COULEUR_CENTRALE : '#ffffff',
-      stroke: actif ? '#06b6d4' : centrale ? '#ffffff' : ENCRE_MARQUEUR,
+      stroke: actif ? SELECTION : centrale ? '#ffffff' : ENCRE_MARQUEUR,
       strokeWidth: actif ? 3 : 1.5,
       vectorEffect: 'non-scaling-stroke',
     };
@@ -384,8 +386,8 @@ export default function FranceMap({ geo, marches, today, regionActive, onRegion,
           const zones = zonesDrom.filter((f) => (niveau === 'region' ? f.properties.code === enc.region : f.properties.code === enc.dep));
           return (
             <g key={enc.region}>
-              <rect x={enc.x} y={enc.y} width={enc.w} height={enc.h} rx={10} fill="#f8fafc" stroke="#e2e8f0" />
-              <text x={enc.x + 10} y={enc.y + 20} fontSize={15} fontWeight={600} fill="#64748b">
+              <rect x={enc.x} y={enc.y} width={enc.w} height={enc.h} rx={10} fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.12)" />
+              <text x={enc.x + 10} y={enc.y + 20} fontSize={15} fontWeight={600} fill="#93a3ba">
                 {enc.nom}
               </text>
               {zones.map(dessinerZone)}
