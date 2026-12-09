@@ -1,0 +1,90 @@
+# Mise à jour automatique de l'observatoire, puis publication sur GitHub Pages.
+# Chaque nuit : DECP officielles, noms (SIRENE), coordonnées des acheteurs → donnees.json, radar.csv, acheteurs.csv.
+# Le lundi (réglable) : résumé publié dans le canal Teams, si le secret TEAMS_WEBHOOK_URL existe.
+# Publie aussi le paquet de l'application Teams (observatoire-teams.zip), à l'adresse du site.
+name: Mise à jour de l'observatoire
+
+on:
+  schedule:
+    # Chaque nuit à 3 h 30 UTC (4 h 30 à Paris en hiver, 5 h 30 en été)
+    - cron: '30 3 * * *'
+  # Bouton « Run workflow » de l'onglet Actions
+  workflow_dispatch:
+    inputs:
+      notifier:
+        description: Publier aussi le résumé dans le canal Teams
+        type: boolean
+        default: false
+      budget_noms:
+        description: Minutes consacrées aux noms (vide = 90 ; 5 pour une première mise en ligne rapide)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  mise-a-jour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Dépendances
+        run: npm ci
+
+      - name: Configuration de GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Données (DECP, noms, coordonnées)
+        run: node scripts/maj-donnees.mjs
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          # Minutes consacrées aux noms par nuit (les suivants sont cherchés la nuit d'après)
+          BUDGET_MINUTES: ${{ inputs.budget_noms || vars.BUDGET_MINUTES || '90' }}
+
+      - name: Construction du site
+        run: |
+          npm run autonome
+          cp autonome/Observatoire-IT-commande-publique.html dist/observatoire-hors-ligne.html
+
+      - name: Application Teams (observatoire-teams.zip)
+        run: node scripts/app-teams.mjs
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          SORTIE: dist
+
+      - name: Préparation de la publication
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Publication
+        id: deploiement
+        uses: actions/deploy-pages@v4
+
+      - name: Message Teams
+        run: node scripts/notifier-teams.mjs
+        env:
+          TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
+          SITE_URL: ${{ steps.deploiement.outputs.page_url }}
+          # Jours d'envoi : 1 = lundi … 7 = dimanche (ex. « 1,4 » pour lundi et jeudi)
+          JOURS: ${{ vars.JOURS_TEAMS || '1' }}
+          FORCER: ${{ github.event_name == 'workflow_dispatch' && inputs.notifier }}
