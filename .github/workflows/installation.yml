@@ -1,0 +1,32 @@
+# Installation initiale : dépose dans le dépôt les fichiers de l'observatoire contenus dans
+# installation/projet.zip.b64 (archive collée depuis le navigateur), puis retire cette archive.
+# À lancer une seule fois depuis l'onglet Actions ; ce fichier peut ensuite être supprimé.
+name: Installation initiale des fichiers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupération du dépôt
+        uses: actions/checkout@v4
+
+      - name: Décompression des fichiers
+        run: |
+          base64 -d -i installation/projet.zip.b64 > "$RUNNER_TEMP/projet.zip"
+          unzip -o "$RUNNER_TEMP/projet.zip" -x '.github/*'
+          git rm -q installation/projet.zip.b64
+
+      - name: Enregistrement dans le dépôt
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -q -m "Installation des fichiers de l'observatoire"
+          git push
