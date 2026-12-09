@@ -8,7 +8,7 @@ import MarcheCard from './MarcheCard.jsx';
 
 const ORDRE_STATUT = { sourcing: 0, publication: 1, preparer: 2, veille: 3, echu: 4 };
 
-export default function DetailPanel({ marches, marchesFiche = marches, acheteurActif, onAcheteur, onFiche, regionActive }) {
+export default function DetailPanel({ marches, marchesFiche = marches, acheteurActif, onAcheteur, onFiche, lieu = 'France entière' }) {
   const fiche = useMemo(
     () => (acheteurActif ? parAcheteur(marchesFiche.filter((m) => m.acheteur.id === acheteurActif))[0] : null),
     [marchesFiche, acheteurActif],
@@ -90,7 +90,7 @@ export default function DetailPanel({ marches, marchesFiche = marches, acheteurA
           Opportunités prioritaires
         </h2>
         <p className="mt-0.5 text-xs text-slate-500">
-          {regionActive ? REGIONS[regionActive] : 'France entière'} · fenêtres de sourcing ouvertes ou proches, triées par score. Cliquer un marqueur pour la fiche acheteur.
+          {lieu} · fenêtres de sourcing ouvertes ou proches, triées par score. Cliquer un marqueur pour la fiche acheteur.
         </p>
       </div>
       <div className="thin-scroll flex-1 space-y-2 overflow-y-auto p-3">
