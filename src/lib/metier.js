@@ -216,10 +216,12 @@ export function parZone(marches, niveau, metrique, today, inclureCentrales) {
     if (!inclureCentrales && m.acheteur.type === 'centrale') continue;
     const code = niveau === 'region' ? m.acheteur.region : m.acheteur.dep;
     if (!code) continue;
-    const z = res.get(code) ?? { montant: 0, nombre: 0, renouvellements: 0 };
+    const z = res.get(code) ?? { montant: 0, nombre: 0, renouvellements: 0, opportunites: 0 };
     z.montant += net(m);
     z.nombre += 1;
     if (m.fin >= today && m.fin <= limite24) z.renouvellements += 1;
+    // Opportunités à travailler : publication imminente, sourcing ouvert ou qui s'ouvre dans moins de 6 mois
+    if (m.statut === 'publication' || m.statut === 'sourcing' || m.statut === 'preparer') z.opportunites += 1;
     res.set(code, z);
   }
   const valeurs = new Map();
