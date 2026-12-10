@@ -31,7 +31,7 @@ function Case({ coche, onChange, children, compte }) {
 const basculer = (liste, id) => (liste.includes(id) ? liste.filter((x) => x !== id) : [...liste, id]);
 
 // avecRecherche : false quand la recherche est déjà proposée ailleurs (barre du haut)
-export default function FiltersPanel({ filtres, setFiltres, marchesBase, avecRecherche = true }) {
+export default function FiltersPanel({ filtres, setFiltres, marchesBase, avecRecherche = true, noteHorizon = null }) {
   const maj = (patch) => setFiltres((f) => ({ ...f, ...patch }));
 
   // Comptes indicatifs sur le jeu complet (hors filtres)
@@ -99,6 +99,7 @@ export default function FiltersPanel({ filtres, setFiltres, marchesBase, avecRec
           ))}
         </div>
         <div className="mt-2 rounded-md bg-cyan-50 px-2 py-1 text-xs font-medium text-cyan-800">{HORIZONS[iHorizon].label}</div>
+        {noteHorizon && <p className="mt-1.5 text-[11px] leading-snug text-slate-500">{noteHorizon}</p>}
       </Groupe>
 
       <Groupe titre="Segment d’infrastructure" action={tout('segments', SEGMENTS)}>
