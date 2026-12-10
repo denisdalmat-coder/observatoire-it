@@ -280,6 +280,11 @@ button.bg-navy-900:hover:not(:disabled) {
   animation-delay: 0.18s;
 }
 
+/* Bandeau de la zone sélectionnée sur la carte */
+.apparition {
+  animation: entree 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
 /* Cartes réactives au survol */
 .carte-vivante {
   transition:
@@ -311,6 +316,7 @@ button.bg-navy-900:hover:not(:disabled) {
 
 @media (prefers-reduced-motion: reduce) {
   .entree-vue > *,
+  .apparition,
   .point-direct {
     animation: none;
   }
