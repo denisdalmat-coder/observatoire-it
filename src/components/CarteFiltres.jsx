@@ -1,13 +1,28 @@
 import { useMemo } from 'react';
-import { SlidersHorizontal, X, Briefcase } from 'lucide-react';
+import { SlidersHorizontal, X, Briefcase, CalendarClock } from 'lucide-react';
 import { STATUTS, CATEGORIES_ENTREPRISE } from '../data/referentiels.js';
 import { normaliser, nombre } from '../lib/format.js';
+import { aujourdhui, addMonths } from '../lib/metier.js';
 import { StatutBadge } from './ui.jsx';
 
 /**
- * Filtres propres à l'onglet Carte : urgence commerciale, département, montant, titulaire sortant et sa taille.
+ * Filtres propres à l'onglet Carte : urgence commerciale, fin de marché, département, montant, titulaire sortant et sa taille.
  * Ils s'ajoutent aux filtres du panneau latéral et s'appliquent à la carte, à la liste voisine et aux indicateurs.
  */
+
+// Fin de marché : positions du curseur, au mois près sur la première année puis plus espacées ; la dernière = sans limite
+const PALIERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24, 30, 36, 42, 48];
+const SANS_LIMITE = PALIERS.length;
+const REPERES = [0, 3, 6, 12, 24, 36, null];
+const indexMois = (mois) => (mois == null ? SANS_LIMITE : PALIERS.indexOf(mois));
+
+/** Libellé de la plage de fin de marché, après « Fin » (ex. « dans 1 à 12 mois »). */
+export function libelleEcheance(e) {
+  if (!e) return 'toutes échéances';
+  if (e.a == null) return `dans plus de ${e.de} mois`;
+  if (e.de === 0) return `d’ici ${e.a} mois`;
+  return `dans ${e.de} à ${e.a} mois`;
+}
 
 const CATEGORIES = ['GE', 'ETI', 'PME', 'ND'];
 
@@ -21,6 +36,8 @@ export const MONTANTS_MIN = [
 
 export const FILTRES_CARTE_INITIAUX = {
   statuts: STATUTS.map((s) => s.id),
+  // Plage de fin de marché en mois à partir d'aujourd'hui : { de, a } (a null = sans limite), ou null pour toutes
+  echeance: null,
   departement: null,
   montantMin: 0,
   categories: CATEGORIES,
@@ -44,6 +61,7 @@ const nomNormalise = (t) => {
 export function filtresCarteActifs(f) {
   return (
     f.statuts.length !== STATUTS.length ||
+    Boolean(f.echeance) ||
     Boolean(f.departement) ||
     f.montantMin > 0 ||
     f.categories.length !== CATEGORIES.length ||
@@ -56,9 +74,14 @@ export function filtrerCarte(marches, f, { ignorerDepartement = false } = {}) {
   const tousStatuts = f.statuts.length === STATUTS.length;
   const toutesCategories = f.categories.length === CATEGORIES.length;
   const dep = ignorerDepartement ? null : f.departement;
-  if (tousStatuts && toutesCategories && !f.montantMin && !q && !dep) return marches;
+  const ech = f.echeance;
+  if (tousStatuts && toutesCategories && !f.montantMin && !q && !dep && !ech) return marches;
+  const t = ech ? aujourdhui() : null;
+  const finMin = ech ? addMonths(t, ech.de) : null;
+  const finMax = ech && ech.a != null ? addMonths(t, ech.a) : null;
   return marches.filter((m) => {
     if (!tousStatuts && !f.statuts.includes(m.statut)) return false;
+    if (ech && (m.fin < finMin || (finMax && m.fin > finMax))) return false;
     if (!toutesCategories && !f.categories.includes(m.categorieTitulaire)) return false;
     if (f.montantMin && m.montant < f.montantMin) return false;
     if (dep && m.acheteur.dep !== dep) return false;
@@ -129,6 +152,8 @@ export default function CarteFiltres({ filtres, setFiltres, marches, geo, region
         })}
       </div>
 
+      <FiltreEcheance valeur={filtres.echeance} onChange={(echeance) => maj({ echeance })} />
+
       <div className="flex flex-wrap items-center gap-2">
         <select value={filtres.departement ?? ''} onChange={(e) => onDepartement(e.target.value || null)} className={CHAMP} aria-label="Département">
           <option value="">{region ? 'Tous les départements de la région' : 'Tous les départements'}</option>
@@ -194,5 +219,83 @@ export default function CarteFiltres({ filtres, setFiltres, marches, geo, region
         </button>
       )}
     </section>
+  );
+}
+
+// Position d'une graduation sur le curseur (le centre des poignées de 14 px va de 7 px à largeur − 7 px)
+const position = (i) => `calc(7px + (100% - 14px) * ${i / SANS_LIMITE})`;
+const texteMois = (i) => (i === SANS_LIMITE ? 'sans limite' : `${PALIERS[i]} mois`);
+
+/** Fin de marché : curseur à deux poignées, de « aujourd'hui » à « sans limite ». */
+function FiltreEcheance({ valeur, onChange }) {
+  const iDe = valeur ? indexMois(valeur.de) : 0;
+  const iA = valeur ? indexMois(valeur.a) : SANS_LIMITE;
+  // Toute la plage = pas de filtre : l'horizon de renouvellement s'applique alors
+  const fixer = (de, a) => onChange(de === 0 && a === SANS_LIMITE ? null : { de: PALIERS[de], a: a === SANS_LIMITE ? null : PALIERS[a] });
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-2 gap-y-1"
+      role="group"
+      aria-label="Fin de marché"
+      title="Marchés dont la fin tombe dans cette plage, en mois à partir d’aujourd’hui. Tant qu’il est réglé, ce filtre remplace l’horizon de renouvellement sur la carte."
+    >
+      <span className="flex items-center gap-1 text-[11px] font-medium whitespace-nowrap text-slate-600">
+        <CalendarClock className="size-3.5 text-cyan-600" aria-hidden="true" /> Fin de marché
+      </span>
+      <div className="w-44 pt-1 sm:w-52">
+        <div className="double-curseur">
+          <div className="absolute top-[5px] right-[7px] left-[7px] h-1 rounded-full bg-slate-200" />
+          <div
+            className={`absolute top-[5px] h-1 rounded-full ${valeur ? 'bg-cyan-500' : 'bg-slate-300'}`}
+            style={{ left: position(iDe), width: `calc((100% - 14px) * ${(iA - iDe) / SANS_LIMITE})` }}
+          />
+          <input
+            type="range"
+            min={0}
+            max={SANS_LIMITE}
+            step={1}
+            value={iDe}
+            onChange={(e) => fixer(Math.min(Number(e.target.value), iA - 1), iA)}
+            aria-label="Fin de marché : à partir de"
+            aria-valuetext={iDe === 0 ? 'aujourd’hui' : `dans ${texteMois(iDe)}`}
+            // Poignée basse au-dessus quand elle approche de la fin : sinon la poignée haute la recouvre
+            style={{ zIndex: iDe >= SANS_LIMITE - 2 ? 3 : 1 }}
+          />
+          <input
+            type="range"
+            min={0}
+            max={SANS_LIMITE}
+            step={1}
+            value={iA}
+            onChange={(e) => fixer(iDe, Math.max(Number(e.target.value), iDe + 1))}
+            aria-label="Fin de marché : jusqu’à"
+            aria-valuetext={iA === SANS_LIMITE ? 'sans limite' : `dans ${texteMois(iA)}`}
+            style={{ zIndex: 2 }}
+          />
+        </div>
+        <div className="relative mt-0.5 h-3 text-[9px] leading-3 text-slate-400 tabular" aria-hidden="true">
+          {REPERES.map((m) => (
+            <span key={m ?? 'max'} className="absolute -translate-x-1/2" style={{ left: position(indexMois(m)) }}>
+              {m == null ? '∞' : m}
+            </span>
+          ))}
+        </div>
+      </div>
+      {/* Lecture et retrait gardés ensemble : sur écran étroit, ils passent à la ligne d'un bloc */}
+      <span className="flex items-center gap-1">
+        <span
+          className={`rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap tabular ${valeur ? 'bg-cyan-50 text-cyan-800 ring-1 ring-cyan-200' : 'text-slate-400'}`}
+          aria-live="polite"
+        >
+          {libelleEcheance(valeur)}
+        </span>
+        {valeur && (
+          <button type="button" onClick={() => onChange(null)} className="rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Retirer le filtre de fin de marché" title="Retirer le filtre de fin de marché">
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </span>
+    </div>
   );
 }
