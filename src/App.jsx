@@ -41,7 +41,7 @@ import ImportDialog from './components/ImportDialog.jsx';
 import AcheteursView from './components/AcheteursView.jsx';
 import FicheAcheteur from './components/FicheAcheteur.jsx';
 import { Segmented } from './components/ui.jsx';
-import CarteFiltres, { FILTRES_CARTE_INITIAUX, filtrerCarte, filtresCarteActifs } from './components/CarteFiltres.jsx';
+import CarteFiltres, { FILTRES_CARTE_INITIAUX, filtrerCarte, filtresCarteActifs, libelleEcheance } from './components/CarteFiltres.jsx';
 
 // Navigation latérale, regroupée par usage
 const SECTIONS = [
@@ -137,12 +137,18 @@ export default function App() {
   );
   const filtres_ = useMemo(() => filtrer(base, filtres, today), [base, filtres, today]);
   const pourTendances = useMemo(() => filtrer(base, filtres, today, { ignorerHorizon: true }), [base, filtres, today]);
+  // Fin de marché réglée sur la carte : plus fine que l'horizon de renouvellement, elle le remplace sur la carte
+  const echeanceCarte = Boolean(filtresCarte.echeance);
   // La carte garde toutes les régions visibles : la région filtrée est mise en avant, les autres estompées.
-  const pourCarte = useMemo(() => filtrer(base, filtres, today, { ignorerRegion: true }), [base, filtres, today]);
+  const pourCarte = useMemo(
+    () => filtrer(base, filtres, today, { ignorerRegion: true, ignorerHorizon: echeanceCarte }),
+    [base, filtres, today, echeanceCarte],
+  );
   // Onglet Carte : ses propres filtres s'ajoutent (la carte garde aussi tous les départements visibles)
   const surCarte = onglet === 'carte';
   const carteFiltree = filtresCarteActifs(filtresCarte);
-  const listeCarte = useMemo(() => filtrerCarte(filtres_, filtresCarte), [filtres_, filtresCarte]);
+  const baseCarte = echeanceCarte ? pourTendances : filtres_;
+  const listeCarte = useMemo(() => filtrerCarte(baseCarte, filtresCarte), [baseCarte, filtresCarte]);
   const fondCarte = useMemo(() => filtrerCarte(pourCarte, filtresCarte, { ignorerDepartement: true }), [pourCarte, filtresCarte]);
   const selection = surCarte ? listeCarte : filtres_;
   const kpis = useMemo(() => indicateurs(selection, today), [selection, today]);
@@ -160,6 +166,13 @@ export default function App() {
     if (regionDep && filtres.region && filtres.region !== regionDep) setRegion(regionDep);
     setFiltresCarte((f) => ({ ...f, departement }));
   };
+  // Le dernier choix l'emporte : un horizon choisi (en-tête ou panneau) retire la plage de fin de marché de la carte
+  const horizonPrecedent = useRef(filtres.horizon);
+  useEffect(() => {
+    if (horizonPrecedent.current === filtres.horizon) return;
+    horizonPrecedent.current = filtres.horizon;
+    setFiltresCarte((f) => (f.echeance ? { ...f, echeance: null } : f));
+  }, [filtres.horizon]);
   // Région changée depuis le panneau ou la carte : le département retenu doit en faire partie
   useEffect(() => {
     if (!filtres.region || !filtresCarte.departement || !geo) return;
@@ -362,7 +375,15 @@ export default function App() {
         </nav>
 
         <div className="mt-3 min-h-0 flex-1 border-t border-white/[0.07]">
-          <FiltersPanel filtres={filtres} setFiltres={setFiltres} marchesBase={base} avecRecherche={false} />
+          <FiltersPanel
+            filtres={filtres}
+            setFiltres={setFiltres}
+            marchesBase={base}
+            avecRecherche={false}
+            noteHorizon={
+              surCarte && echeanceCarte ? `Sur la carte, remplacé par le filtre « Fin de marché » (fin ${libelleEcheance(filtresCarte.echeance)}). Choisir un horizon le retire.` : null
+            }
+          />
         </div>
 
         {/* État des données : source et noms d'entreprises complétés en tâche de fond */}
@@ -524,11 +545,18 @@ export default function App() {
                 </p>
               </div>
               {AVEC_HORIZON.has(onglet) && (
-                <div className="hidden md:block">
+                <div
+                  className={`hidden transition-opacity md:block ${surCarte && echeanceCarte ? 'opacity-45 hover:opacity-100' : ''}`}
+                  title={surCarte && echeanceCarte ? 'Sur la carte, le filtre « Fin de marché » remplace l’horizon. Choisir un horizon retire ce filtre.' : undefined}
+                >
                   <Segmented
                     label="Horizon de renouvellement"
                     valeur={filtres.horizon}
-                    onChange={(horizon) => setFiltres((f) => ({ ...f, horizon }))}
+                    onChange={(horizon) => {
+                      setFiltres((f) => ({ ...f, horizon }));
+                      // Le dernier choix l'emporte : un horizon choisi sur la carte retire la plage de fin de marché
+                      if (surCarte) setFiltresCarte((f) => ({ ...f, echeance: null }));
+                    }}
                     options={HORIZONS.map((h) => ({ id: h.id, label: h.court }))}
                   />
                 </div>
@@ -582,6 +610,15 @@ export default function App() {
                       {REGIONS[filtres.region]} <X className="size-3" />
                     </button>
                   )}
+                  {surCarte && filtresCarte.echeance && (
+                    <button
+                      type="button"
+                      onClick={() => setFiltresCarte((f) => ({ ...f, echeance: null }))}
+                      className="inline-flex items-center gap-1 rounded-full bg-cyan-100 px-2 py-0.5 font-medium text-cyan-900 hover:bg-cyan-200"
+                    >
+                      Fin {libelleEcheance(filtresCarte.echeance)} <X className="size-3" />
+                    </button>
+                  )}
                   {surCarte && filtresCarte.departement && (
                     <button type="button" onClick={() => setDepartement(null)} className="inline-flex items-center gap-1 rounded-full bg-cyan-100 px-2 py-0.5 font-medium text-cyan-900 hover:bg-cyan-200">
                       {filtresCarte.departement} · {geo?.nomsDep.get(filtresCarte.departement)} <X className="size-3" />
@@ -599,7 +636,7 @@ export default function App() {
                 </div>
               )}
 
-              {onglet === 'carte' && <CarteFiltres filtres={filtresCarte} setFiltres={setFiltresCarte} marches={filtres_} geo={geo} region={filtres.region} onDepartement={setDepartement} />}
+              {onglet === 'carte' && <CarteFiltres filtres={filtresCarte} setFiltres={setFiltresCarte} marches={baseCarte} geo={geo} region={filtres.region} onDepartement={setDepartement} />}
 
               {onglet === 'carte' && (
                 // Écran étroit (carte puis liste empilées) : hauteur du contenu, pour que le pied de page ne chevauche pas la liste
