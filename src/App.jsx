@@ -25,7 +25,7 @@ import { REGIONS, HORIZONS } from './data/referentiels.js';
 import { enrichir, filtrer, indicateurs, aujourdhui, FILTRES_INITIAUX } from './lib/metier.js';
 import { appliquerSirene, dureeEstimee, empreinteSirene } from './lib/sirene.js';
 import { datePublication } from './lib/dataEconomie.js';
-import { lireSource, sauverSource, effacerSource } from './lib/stockage.js';
+import { lireSource, infoSource, sauverSource, effacerSource, garderCopiePartage } from './lib/stockage.js';
 import { lirePartage, appliquerPartage } from './lib/partage.js';
 import { dateFr, nombre } from './lib/format.js';
 import { useGeo } from './hooks/useGeo.js';
@@ -93,6 +93,7 @@ const sourceDepuis = ({ marches, mode, nom, officiel = false, miseAJour = null, 
 });
 
 const heureFr = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const mo = (octets) => `${(octets / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`;
 const dateLongue = (d) => new Date(d).toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 export default function App() {
@@ -102,6 +103,8 @@ export default function App() {
   // Sauvegarde locale de la dernière source : lecture | ecriture | ok (le) | vide | erreur (message)
   // ou partage (le, complet) : données partagées publiées chaque nuit à côté de l'observatoire
   const [memoire, setMemoire] = useState({ etat: 'lecture' });
+  // Téléchargement des données partagées à l'ouverture (octets reçus / attendus), null sinon
+  const [telechargement, setTelechargement] = useState(null);
   const [nouvellePublication, setNouvellePublication] = useState(null);
   const chargementManuel = useRef(false);
   const [filtres, setFiltres] = useState(FILTRES_INITIAUX);
@@ -227,15 +230,38 @@ export default function App() {
       .catch(() => setMemoire({ etat: 'vide' }));
   };
 
+  // Contours prêts (ou en échec) : les marchés ouverts n'attendent qu'eux, pour n'être préparés qu'une fois (positions comprises)
+  const geoPret = useRef(null);
+  if (!geoPret.current) {
+    let signaler;
+    geoPret.current = { promesse: new Promise((ok) => (signaler = ok)), signaler };
+  }
+  useEffect(() => {
+    if (geo || erreur) geoPret.current.signaler();
+  }, [geo, erreur]);
+
   // À l'ouverture : données partagées du site (mises à jour chaque nuit) ou dernière source enregistrée sur ce poste,
-  // la plus récente des deux (un chargement fait ici après la mise à jour nocturne reste prioritaire jusqu'à la suivante)
+  // la plus récente des deux (un chargement fait ici après la mise à jour nocturne reste prioritaire jusqu'à la suivante).
+  // Les données partagées viennent de la copie du poste quand elles n'ont pas changé : rien à télécharger.
   useEffect(() => {
     let annule = false;
     const ctrl = new AbortController();
-    Promise.all([lireSource().catch((e) => ({ erreur: e?.message ?? String(e) })), lirePartage(ctrl.signal).catch(() => null)]).then(([local, partage]) => {
+    let derniereMaj = 0;
+    const progression = (recu, total) => {
+      const t = performance.now();
+      if (annule || t - derniereMaj < 200) return; // quelques rafraîchissements par seconde suffisent
+      derniereMaj = t;
+      setTelechargement({ recu, total });
+    };
+    Promise.all([
+      infoSource().catch((e) => ({ erreur: e?.message ?? String(e) })),
+      lirePartage(ctrl.signal, { onProgression: progression }).catch(() => null),
+    ]).then(async ([local, partage]) => {
+      await Promise.race([geoPret.current.promesse, new Promise((ok) => setTimeout(ok, 5000))]);
       if (annule || chargementManuel.current) return;
-      const enregistree = local && !local.erreur ? local : null;
-      if (partage && !(enregistree && new Date(enregistree.enregistreLe) > new Date(partage.generee))) {
+      setTelechargement(null);
+      const enregistreLe = local && !local.erreur ? local.enregistreLe : null;
+      if (partage && !(enregistreLe && new Date(enregistreLe) > new Date(partage.generee))) {
         appliquerPartage(partage);
         afficher({
           marches: partage.marches,
@@ -246,9 +272,14 @@ export default function App() {
           partage: true,
         });
         setMemoire({ etat: 'partage', le: new Date(partage.generee), complet: partage.complet !== false });
+        // Copie gardée sur le poste une fois l'affichage fait : la prochaine ouverture n'aura rien à télécharger
+        if (partage.texte) setTimeout(() => garderCopiePartage({ generee: partage.generee, texte: partage.texte }).catch(() => {}), 3000);
         return;
       }
       if (local?.erreur) return setMemoire({ etat: 'erreur', message: local.erreur });
+      if (!enregistreLe) return setMemoire({ etat: 'vide' });
+      const enregistree = local.source ?? (await lireSource().catch(() => null));
+      if (annule || chargementManuel.current) return;
       if (!enregistree) return setMemoire({ etat: 'vide' });
       afficher(enregistree);
       setMemoire({ etat: 'ok', le: enregistree.enregistreLe });
@@ -292,6 +323,10 @@ export default function App() {
     filtres.segments.length !== FILTRES_INITIAUX.segments.length ||
     filtres.types.length !== FILTRES_INITIAUX.types.length ||
     filtres.tranches.length !== FILTRES_INITIAUX.tranches.length;
+
+  // Ouverture en cours (copie du poste ou téléchargement des données partagées) : avancement de 0 à 1 si connu
+  const ouverture = source.type === 'demo' && memoire.etat === 'lecture';
+  const avancementOuverture = telechargement?.total ? Math.min(1, telechargement.recu / telechargement.total) : null;
 
   const vue = ONGLETS.find((o) => o.id === onglet);
   const badges = { radar: kpis.renouvellements12 || null, acheteurs: nbAcheteurs || null };
@@ -428,7 +463,16 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Barre du haut : recherche, état de la source, mise à jour */}
-        <header className="zone-sombre flex items-center gap-2 px-3 py-2.5 lg:pr-4 lg:pl-1">
+        <header className="zone-sombre relative flex items-center gap-2 px-3 py-2.5 lg:pr-4 lg:pl-1">
+          {/* Ouverture des données : fine barre de progression, visible sur tous les écrans */}
+          {ouverture && (
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden" aria-hidden="true">
+              <div
+                className={`h-full bg-cyan-400 transition-[width] duration-300 ease-out ${avancementOuverture == null ? 'w-1/3 animate-pulse' : ''}`}
+                style={avancementOuverture == null ? undefined : { width: `${avancementOuverture * 100}%` }}
+              />
+            </div>
+          )}
           <button type="button" onClick={() => setMenuOuvert(true)} className="rounded-xl p-2 text-slate-700 hover:bg-white/10 hover:text-white lg:hidden" aria-label="Ouvrir le menu et les filtres">
             <Menu className="size-5" />
           </button>
@@ -447,9 +491,12 @@ export default function App() {
           </label>
 
           <div className="ml-auto flex items-center gap-2">
-            {source.type === 'demo' && memoire.etat === 'lecture' ? (
-              <span className="hidden items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-slate-700 ring-1 ring-white/15 xl:inline-flex" role="status">
-                <LoaderCircle className="size-3.5 animate-spin" /> Ouverture des données enregistrées…
+            {ouverture ? (
+              <span className="hidden items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-slate-700 ring-1 ring-white/15 tabular md:inline-flex" role="status">
+                <LoaderCircle className="size-3.5 animate-spin" />
+                {telechargement
+                  ? `Téléchargement des données… ${avancementOuverture == null ? mo(telechargement.recu) : `${Math.round(avancementOuverture * 100)} %`}`
+                  : 'Ouverture des données…'}
               </span>
             ) : (
               <span
@@ -705,7 +752,7 @@ export default function App() {
         </main>
       </div>
 
-      {importOuvert && geo && <ImportDialog geo={geo} onClose={() => setImportOuvert(false)} onImport={charger} />}
+      {importOuvert && geo && <ImportDialog geo={geo} sourceActuelle={source} onClose={() => setImportOuvert(false)} onImport={charger} />}
       {fiche && <FicheAcheteur id={fiche} marches={base} today={today} onClose={() => setFiche(null)} onVoirCarte={voirSurCarte} />}
     </div>
   );
