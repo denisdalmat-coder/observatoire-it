@@ -6,7 +6,7 @@
  * à partir des données déclarées sur data.gouv.fr et repris dans les « fichiers consolidés » de data.gouv.fr.
  *
  * L'API (Opendatasoft, explore v2.1) filtre côté serveur : seuls les marchés IT (codes CPV) sont
- * téléchargés, soit environ 11 Mo au lieu de plusieurs centaines de Mo pour le fichier national.
+ * téléchargés, soit environ 6 Mo au lieu de plusieurs centaines de Mo pour le fichier national.
  * Accès public, sans clé ni compte.
  */
 import Papa from 'papaparse';
@@ -76,35 +76,74 @@ export async function datePublication(signal) {
 }
 
 /**
+ * Tranches de dates de notification, téléchargées en parallèle : le serveur produit chaque export à ~1 Mo/s,
+ * soit ~15 s d'un seul bloc contre ~5 s en tranches (mesurés au même moment en décembre 2026).
+ * Un semestre par tranche depuis 2024 (au plus 8), tout ce qui précède dans une seule ; la dernière prend
+ * aussi les dates postérieures et absentes : rien n'échappe au découpage.
+ */
+export function tranchesDeDates(maintenant = new Date()) {
+  const jour = maintenant.toISOString().slice(0, 10);
+  const debuts = [];
+  for (let a = 2024; a <= maintenant.getUTCFullYear(); a++) debuts.push(`${a}-01-01`, `${a}-07-01`);
+  const semestres = debuts.filter((d) => d <= jour).slice(-8);
+  return [
+    `datenotification < date'${semestres[0]}'`,
+    ...semestres.map((d, i) =>
+      i < semestres.length - 1
+        ? `datenotification >= date'${d}' and datenotification < date'${semestres[i + 1]}'`
+        : `datenotification >= date'${d}' or datenotification is null`,
+    ),
+  ];
+}
+
+/**
  * Télécharge les marchés IT puis les normalise comme un import de fichier.
  * @param {object} geo index géographiques (useGeo)
  * @param {{signal?: AbortSignal, onProgression?: (etape: string, octets?: number) => void}} options
  */
 export async function telechargerMarchesIT(geo, { signal, onProgression } = {}) {
-  const url = `${API}/exports/csv?${new URLSearchParams({ where: FILTRE_IT, select: CHAMPS, limit: '-1', delimiter: ';' })}`;
-  const r = await fetch(url, { signal, cache: 'no-store' });
-  if (!r.ok) throw new Error(`data.economie.gouv.fr a répondu ${r.status}`);
-
-  // Lecture en flux pour afficher la progression (la taille totale n'est pas annoncée par le serveur)
-  const morceaux = [];
+  // Une tranche en échec arrête les autres ; un arrêt demandé les arrête toutes
+  const ctrl = new AbortController();
+  const arreter = () => ctrl.abort(signal.reason);
+  signal?.addEventListener('abort', arreter, { once: true });
   let recu = 0;
-  if (r.body?.getReader) {
-    const lecteur = r.body.getReader();
-    for (;;) {
-      const { done, value } = await lecteur.read();
-      if (done) break;
-      morceaux.push(value);
-      recu += value.length;
-      onProgression?.('telechargement', recu);
-    }
-  } else {
-    morceaux.push(new Uint8Array(await r.arrayBuffer()));
+  let textes;
+  try {
+    textes = await Promise.all(
+      tranchesDeDates().map(async (tranche) => {
+        const where = `${FILTRE_IT} and (${tranche})`;
+        const r = await fetch(`${API}/exports/csv?${new URLSearchParams({ where, select: CHAMPS, limit: '-1', delimiter: ';' })}`, { signal: ctrl.signal, cache: 'no-store' });
+        if (!r.ok) throw new Error(`data.economie.gouv.fr a répondu ${r.status}`);
+        if (!r.body?.getReader) return r.text();
+        // Lecture en flux pour afficher la progression (la taille totale n'est pas annoncée par le serveur)
+        const morceaux = [];
+        const lecteur = r.body.getReader();
+        for (;;) {
+          const { done, value } = await lecteur.read();
+          if (done) break;
+          morceaux.push(value);
+          recu += value.length;
+          onProgression?.('telechargement', recu);
+        }
+        return new Blob(morceaux).text();
+      }),
+    );
+  } catch (e) {
+    ctrl.abort();
+    throw e;
+  } finally {
+    signal?.removeEventListener('abort', arreter);
   }
 
   onProgression?.('analyse', recu);
   await new Promise((ok) => setTimeout(ok, 0)); // laisse l'interface afficher l'étape
-  const texte = await new Blob(morceaux).text();
-  const { data, errors } = Papa.parse(texte, { header: true, skipEmptyLines: true, delimiter: ';' });
-  if (!data.length) throw new Error(errors?.[0]?.message ?? 'réponse vide');
+  const data = [];
+  let erreur = null;
+  for (const texte of textes) {
+    const res = Papa.parse(texte, { header: true, skipEmptyLines: true, delimiter: ';' });
+    for (const ligne of res.data) data.push(ligne);
+    erreur ??= res.errors?.[0]?.message ?? null;
+  }
+  if (!data.length) throw new Error(erreur ?? 'réponse vide');
   return importerEnregistrements(data, geo, { source: 'DECP officielles (data.economie.gouv.fr)' });
 }
