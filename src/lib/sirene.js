@@ -315,6 +315,41 @@ export function empreinteSirene(m) {
   return `${(m.acheteur?.siren && c.get(m.acheteur.siren)?.t) || ''}|${(m.titulaireSiren && c.get(m.titulaireSiren)?.t) || ''}`;
 }
 
+/* ——— Mise en forme mémorisée : ~8 000 SIREN pour 20 000 marchés, chacun n'est traité qu'une fois ——— */
+
+const nomsPropres = new Map(); // nom brut → nom mis en forme
+const nomPropreMemo = (brut) => {
+  if (!brut) return brut;
+  let nom = nomsPropres.get(brut);
+  if (nom === undefined) nomsPropres.set(brut, (nom = nomPropre(brut)));
+  return nom;
+};
+
+const champsAcheteurs = new Map(); // SIREN, date de l'information, type par défaut → champs de l'acheteur
+function champsAcheteur(sa, acheteur, geo) {
+  const cle = `${acheteur.siren}|${sa.t}|${acheteur.type}|${geo ? 1 : 0}`;
+  let c = champsAcheteurs.get(cle);
+  if (c) return c;
+  const nom = nomPropreMemo(sa.n);
+  const type = typeDepuisNJ(sa.j, nom, acheteur.type);
+  const sousType = type === 'collectivite' || type === 'etat' ? (SOUS_TYPES_NJ[sa.j] ?? sousTypeAcheteur(nom, type)) : sousTypeAcheteur(nom, type);
+  const region = sa.d && geo ? geo.depVersRegion.get(sa.d) : null;
+  c = {
+    champs: {
+      nom,
+      type,
+      sousType,
+      ...(region && sa.la != null && sa.lo != null ? { lat: sa.la, lon: sa.lo, dep: sa.d, region } : {}),
+      ...(/\bugap\b/.test(normaliser(nom)) ? { seuilUE: 140000 } : {}),
+    },
+    // Ville du siège quand la position vient de SIRENE (sinon celle de l'acheteur reste)
+    avecPosition: Boolean(region && sa.la != null && sa.lo != null),
+    ville: nomPropreMemo(sa.v),
+  };
+  champsAcheteurs.set(cle, c);
+  return c;
+}
+
 /**
  * Applique les informations SIRENE connues à un marché (nom, type et position de l'acheteur ;
  * nom et catégorie du titulaire). Sans information, le marché est renvoyé tel quel.
@@ -329,22 +364,12 @@ export function appliquerSirene(m, geo) {
 
   let acheteur = m.acheteur;
   if (okA) {
-    const nom = nomPropre(sa.n);
-    const type = typeDepuisNJ(sa.j, nom, acheteur.type);
-    const sousType = type === 'collectivite' || type === 'etat' ? (SOUS_TYPES_NJ[sa.j] ?? sousTypeAcheteur(nom, type)) : sousTypeAcheteur(nom, type);
-    const region = sa.d && geo ? geo.depVersRegion.get(sa.d) : null;
-    acheteur = {
-      ...acheteur,
-      nom,
-      type,
-      sousType,
-      ...(region && sa.la != null && sa.lo != null ? { lat: sa.la, lon: sa.lo, dep: sa.d, region, ville: nomPropre(sa.v) ?? acheteur.ville } : {}),
-      ...(/\bugap\b/.test(normaliser(nom)) ? { seuilUE: 140000 } : {}),
-    };
+    const ca = champsAcheteur(sa, acheteur, geo);
+    acheteur = ca.avecPosition ? { ...acheteur, ...ca.champs, ville: ca.ville ?? acheteur.ville } : { ...acheteur, ...ca.champs };
   }
   return {
     ...m,
     acheteur,
-    ...(okT ? { titulaire: nomPropre(st.n), categorieTitulaire: st.c ?? m.categorieTitulaire } : {}),
+    ...(okT ? { titulaire: nomPropreMemo(st.n), categorieTitulaire: st.c ?? m.categorieTitulaire } : {}),
   };
 }
