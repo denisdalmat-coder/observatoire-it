@@ -1,13 +1,13 @@
 ﻿import { useEffect, useRef, useState } from 'react';
-import { X, Upload, FileSpreadsheet, Download, ExternalLink, LoaderCircle, CloudDownload, Landmark, TriangleExclamationPoint } from 'lucide-react';
+import { X, Upload, FileSpreadsheet, Download, ExternalLink, LoaderCircle, CloudDownload, Landmark, TriangleExclamationPoint, CircleCheck } from 'lucide-react';
 import { importerFichier } from '../lib/decpImport.js';
-import { infosJeu, telechargerMarchesIT, PAGE_JEU, PAGE_DATAGOUV } from '../lib/dataEconomie.js';
+import { infosJeu, datePublication, telechargerMarchesIT, PAGE_JEU, PAGE_DATAGOUV } from '../lib/dataEconomie.js';
 import { modeleImportCSV, telecharger } from '../lib/csv.js';
 import { nombre, dateFr } from '../lib/format.js';
 
 const mo = (octets) => `${(octets / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`;
 
-export default function ImportDialog({ geo, onClose, onImport }) {
+export default function ImportDialog({ geo, sourceActuelle = null, onClose, onImport }) {
   const [etat, setEtat] = useState({ statut: 'attente' });
   const [mode, setMode] = useState('remplacer');
   const [survol, setSurvol] = useState(false);
@@ -22,6 +22,11 @@ export default function ImportDialog({ geo, onClose, onImport }) {
     const ctrl = new AbortController();
     verifierRef.current = ctrl;
     setJeu({ statut: 'chargement' });
+    // Date de publication d'abord (réponse immédiate, le comptage peut prendre plusieurs secondes) :
+    // elle suffit à dire si les données affichées sont à jour
+    datePublication(ctrl.signal)
+      .then((modifie) => setJeu((j) => (j.statut === 'chargement' ? { ...j, modifie } : j)))
+      .catch(() => {});
     infosJeu(ctrl.signal)
       .then((infos) => setJeu({ statut: 'ok', ...infos }))
       .catch((e) => e.name !== 'AbortError' && setJeu({ statut: 'erreur', message: e.message }));
@@ -36,6 +41,10 @@ export default function ImportDialog({ geo, onClose, onImport }) {
   }, []);
   const [forcer, setForcer] = useState(false);
   const enRechargement = jeu.statut === 'ok' && !jeu.complet;
+  // Données affichées déjà issues de la dernière publication : retélécharger n'apporterait rien
+  const dejaAJour =
+    Boolean(jeu.modifie && sourceActuelle?.officiel && sourceActuelle.miseAJour) &&
+    jeu.modifie.getTime() <= new Date(sourceActuelle.miseAJour).getTime();
 
   const traiter = async (fichier) => {
     if (!fichier) return;
@@ -101,8 +110,13 @@ export default function ImportDialog({ geo, onClose, onImport }) {
                 </p>
                 <p className="mt-1.5 text-xs text-slate-700 tabular">
                   {jeu.statut === 'chargement' && (
-                    <span className="inline-flex items-center gap-1.5 text-slate-500">
-                      <LoaderCircle className="size-3 animate-spin" /> Interrogation de la source…
+                    <span className="inline-flex flex-wrap items-center gap-1.5 text-slate-500">
+                      {jeu.modifie && (
+                        <span className="text-slate-700">
+                          Mise à jour le <strong>{dateFr(jeu.modifie)}</strong> ·
+                        </span>
+                      )}
+                      <LoaderCircle className="size-3 animate-spin" /> {jeu.modifie ? 'comptage des marchés IT…' : 'Interrogation de la source…'}
                     </span>
                   )}
                   {jeu.statut === 'ok' && (
@@ -112,6 +126,15 @@ export default function ImportDialog({ geo, onClose, onImport }) {
                   )}
                   {jeu.statut === 'erreur' && <span className="text-amber-800">Source injoignable pour l’instant : vérifiez l’accès internet, ou importez un fichier.</span>}
                 </p>
+                {dejaAJour && (
+                  <div className="mt-2 flex items-start gap-2 rounded-lg bg-emerald-50 px-2.5 py-2 text-[11px] leading-snug text-emerald-900 ring-1 ring-emerald-200" role="status">
+                    <CircleCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      Les données affichées sont <strong>déjà celles de cette publication</strong>
+                      {sourceActuelle.partage ? ', noms et coordonnées compris' : ''} : inutile de les retélécharger.
+                    </span>
+                  </div>
+                )}
                 {enRechargement && (
                   <div className="mt-2 flex items-start gap-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[11px] leading-snug text-amber-900 ring-1 ring-amber-200" role="status">
                     <TriangleExclamationPoint className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -133,14 +156,18 @@ export default function ImportDialog({ geo, onClose, onImport }) {
                     type="button"
                     onClick={telechargerOfficiel}
                     disabled={occupe || (enRechargement && !forcer)}
-                    className="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50 ${
+                      dejaAJour && !occupe ? 'bg-white text-cyan-800 ring-1 ring-cyan-200 hover:bg-cyan-50' : 'bg-cyan-600 text-white hover:bg-cyan-700'
+                    }`}
                   >
                     {etat.statut === 'telechargement' || etat.statut === 'analyse' ? <LoaderCircle className="size-4 animate-spin" /> : <CloudDownload className="size-4" />}
                     {etat.statut === 'telechargement'
                       ? `Téléchargement… ${mo(etat.octets ?? 0)}`
                       : etat.statut === 'analyse'
                         ? 'Analyse des marchés…'
-                        : 'Télécharger les marchés IT (≈ 11 Mo)'}
+                        : dejaAJour
+                          ? 'Retélécharger quand même'
+                          : 'Télécharger les marchés IT'}
                   </button>
                   <a href={PAGE_JEU} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-cyan-800 hover:underline">
                     Voir le jeu de données <ExternalLink className="size-3" />
