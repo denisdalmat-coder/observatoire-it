@@ -6,7 +6,9 @@
  *     été trouvé les nuits précédentes (relu dans les données publiées la veille).
  *  3. Complète les coordonnées des acheteurs (Annuaire de l'administration).
  *  4. Écrit, dans le dossier de sortie :
- *     - donnees.json  : lu par l'observatoire à l'ouverture (tout le monde voit les mêmes données) ;
+ *     - donnees.json  : lu par l'observatoire à l'ouverture (tout le monde voit les mêmes données),
+ *                       marchés en colonnes (src/lib/compact.js) pour un téléchargement plus court ;
+ *     - donnees-version.json : quelques octets, pour savoir sans rien télécharger si la copie du poste est à jour ;
  *     - radar.csv     : marchés actifs (Excel : Données > À partir du web) ;
  *     - acheteurs.csv : une ligne par acheteur, avec ses coordonnées ;
  *     - resume.json   : chiffres clés et renouvellements prioritaires (message Teams).
@@ -28,6 +30,7 @@ import { enrichir, aujourdhui, dansHorizon, syntheseAcheteurs, indicateurs, pars
 import { versCSV, COLONNES_RADAR, COLONNES_ACHETEURS } from '../src/lib/csv.js';
 import { isoDate } from '../src/lib/format.js';
 import { FORMAT } from '../src/lib/stockage.js';
+import { compacter, marchesDe } from '../src/lib/compact.js';
 
 const racine = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -56,11 +59,15 @@ geo.centroidesRegion = new Map(regions.features.map((f) => [f.properties.code, g
 /* ——— 2. Données de la veille : noms et coordonnées déjà trouvés ——— */
 
 let veille = null;
+let marchesVeille = null;
 if (env.SITE_URL) {
   try {
     const r = await fetch(avecSiteUrl('donnees.json'));
-    if (r.ok) veille = await r.json();
-    journal(r.ok ? `Données de la veille relues (${veille.marches?.length ?? 0} marchés)` : `Pas de données de la veille (${r.status}) : premier passage`);
+    if (r.ok) {
+      veille = await r.json();
+      marchesVeille = marchesDe(veille); // ancien encodage (objets) ou nouveau (colonnes)
+    }
+    journal(r.ok ? `Données de la veille relues (${marchesVeille?.length ?? 0} marchés)` : `Pas de données de la veille (${r.status}) : premier passage`);
   } catch (e) {
     journal(`Données de la veille illisibles : ${e.message}`);
   }
@@ -69,7 +76,7 @@ if (veille) {
   // Noms et coordonnées restent valables même si le format des marchés a changé
   journal(`Noms repris : ${importerCache(veille.sirene)} · coordonnées reprises : ${importerAnnuaire(veille.annuaire)}`);
 }
-const veilleUtilisable = veille?.format === FORMAT && Array.isArray(veille.marches) && veille.marches.length > 0 && veille.complet !== false;
+const veilleUtilisable = veille?.format === FORMAT && marchesVeille?.length > 0 && veille.complet !== false;
 
 /* ——— 3. DECP officielles ——— */
 
@@ -99,7 +106,7 @@ if (infos.complet) {
 }
 if (!marches && veilleUtilisable) {
   journal('Source incomplète : les marchés de la veille sont conservés');
-  marches = veille.marches;
+  marches = marchesVeille;
   stats = veille.stats ?? null;
   miseAJour = veille.miseAJour;
   complet = true;
@@ -109,9 +116,9 @@ if (!marches && veilleUtilisable) {
   marches = res.marches;
   stats = res.stats;
   complet = false;
-} else if (veilleUtilisable && marches.length < veille.marches.length * 0.8) {
-  journal(`Baisse anormale (${marches.length} marchés contre ${veille.marches.length} la veille) : marchés de la veille conservés`);
-  marches = veille.marches;
+} else if (veilleUtilisable && marches.length < marchesVeille.length * 0.8) {
+  journal(`Baisse anormale (${marches.length} marchés contre ${marchesVeille.length} la veille) : marchés de la veille conservés`);
+  marches = marchesVeille;
   stats = veille.stats ?? null;
   miseAJour = veille.miseAJour;
 }
@@ -164,21 +171,26 @@ const ecrire = async (nom, contenu) => {
   journal(`${nom} : ${Math.round(Buffer.byteLength(contenu) / 1024)} Ko`);
 };
 
-await ecrire(
-  'donnees.json',
-  JSON.stringify({
-    format: FORMAT,
-    type: 'partage',
-    generee,
-    miseAJour,
-    complet,
-    source: 'DECP officielles (data.economie.gouv.fr)',
-    stats,
-    marches,
-    sirene: exporterCache(file),
-    annuaire: exporterAnnuaire([...acheteurs.keys()]),
-  }),
-);
+// Coordonnées arrondies au mètre (5 décimales) : les 15 chiffres d'origine n'apportent rien à la carte
+const auMetre = (x) => (typeof x === 'number' ? Math.round(x * 1e5) / 1e5 : x);
+const marchesPublies = marches.map((m) => (m.acheteur?.lat == null ? m : { ...m, acheteur: { ...m.acheteur, lat: auMetre(m.acheteur.lat), lon: auMetre(m.acheteur.lon) } }));
+const sirenePubliee = Object.fromEntries(Object.entries(exporterCache(file)).map(([s, v]) => [s, v.la == null ? v : { ...v, la: auMetre(v.la), lo: auMetre(v.lo) }]));
+const donnees = JSON.stringify({
+  format: FORMAT,
+  type: 'partage',
+  encodage: 'colonnes',
+  generee,
+  miseAJour,
+  complet,
+  source: 'DECP officielles (data.economie.gouv.fr)',
+  stats,
+  compact: compacter(marchesPublies),
+  sirene: sirenePubliee,
+  annuaire: exporterAnnuaire([...acheteurs.keys()]),
+});
+await ecrire('donnees.json', donnees);
+// Lu à chaque ouverture (jamais en cache) : la copie gardée sur le poste sert tant que « generee » n'a pas changé
+await ecrire('donnees-version.json', JSON.stringify({ generee, miseAJour, complet, octets: Buffer.byteLength(donnees) }));
 
 const ORDRE = { publication: 0, sourcing: 1, preparer: 2, veille: 3, echu: 4 };
 const actifs = enrichis.filter((m) => dansHorizon(m, 'actifs', today)).sort((a, b) => ORDRE[a.statut] - ORDRE[b.statut] || a.joursAvantFin - b.joursAvantFin);
