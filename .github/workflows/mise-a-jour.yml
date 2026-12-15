@@ -82,7 +82,9 @@ jobs:
         id: deploiement
         uses: actions/deploy-pages@v4
 
+      # Lancement manuel : envoi seulement si la case est cochée (sinon, un lundi, le résumé partirait deux fois)
       - name: Message Teams
+        if: github.event_name == 'schedule' || inputs.notifier
         run: node scripts/notifier-teams.mjs
         env:
           TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
