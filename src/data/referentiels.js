@@ -22,6 +22,7 @@ export const SEGMENTS = [
   { id: 'postes', label: 'Postes de travail & terminaux', court: 'Postes', detail: 'PC, portables, tablettes, mobiles' },
   { id: 'infogerance', label: 'Infogérance & MCO', court: 'Infogérance', detail: 'Exploitation, support, maintien en condition opérationnelle' },
   { id: 'cyber', label: "Cybersécurité d'infrastructure", court: 'Cyber', detail: 'SOC, EDR, pare-feu, audits' },
+  { id: 'logiciels', label: 'Logiciels & applications', court: 'Logiciels', detail: 'Progiciels, SaaS, TMA, développement, AMOA' },
 ];
 export const SEGMENT_BY_ID = Object.fromEntries(SEGMENTS.map((s) => [s.id, s]));
 
