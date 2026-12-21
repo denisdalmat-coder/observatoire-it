@@ -1,13 +1,18 @@
 /**
  * Mise à jour automatique des données partagées (exécutée chaque nuit par GitHub Actions).
  *
- *  1. Télécharge les marchés IT des DECP officielles (data.economie.gouv.fr).
- *  2. Complète noms, catégories d'entreprise et positions (SIRENE), en repartant de ce qui a déjà
+ *  1. Télécharge les marchés IT des DECP officielles (data.economie.gouv.fr) : jeu actuel et ancien format
+ *     (2018-2023), plus les marchés informatiques déclarés sous un autre code CPV (repérés par l'objet).
+ *  2. Récupère les consultations en cours (BOAMP, TED) et les projets d'achat de l'État.
+ *  3. Complète noms, catégories d'entreprise et positions (SIRENE), en repartant de ce qui a déjà
  *     été trouvé les nuits précédentes (relu dans les données publiées la veille).
- *  3. Complète les coordonnées des acheteurs (Annuaire de l'administration).
- *  4. Écrit, dans le dossier de sortie :
+ *  4. Complète les coordonnées des acheteurs (Annuaire de l'administration).
+ *  5. Écrit, dans le dossier de sortie :
  *     - donnees.json  : lu par l'observatoire à l'ouverture (tout le monde voit les mêmes données),
  *                       marchés en colonnes (src/lib/compact.js) pour un téléchargement plus court ;
+ *     - donnees-historique.json : marchés de l'ancien format échus, lus seulement quand on remonte le temps
+ *                       (horizon « Tout », Tendances) ;
+ *     - consultations.json : appels d'offres ouverts et projets d'achat (onglet « Consultations en cours ») ;
  *     - donnees-version.json : quelques octets, pour savoir sans rien télécharger si la copie du poste est à jour ;
  *     - radar.csv     : marchés actifs (Excel : Données > À partir du web) ;
  *     - acheteurs.csv : une ligne par acheteur, avec ses coordonnées ;
@@ -24,7 +29,8 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { geoCentroid } from 'd3-geo';
 import { infosJeu, telechargerMarchesIT } from '../src/lib/dataEconomie.js';
-import { resoudre, estConnu, exporterCache, importerCache, appliquerSirene } from '../src/lib/sirene.js';
+import { resoudre, estConnu, exporterCache, importerCache, appliquerSirene, nomPropre } from '../src/lib/sirene.js';
+import { telechargerConsultations, FORMAT_CONSULTATIONS } from '../src/lib/consultations.js';
 import { coordonneesAnnuaire, coordonneesConnues, exporterAnnuaire, importerAnnuaire, fusionner } from '../src/lib/coordonnees.js';
 import { enrichir, aujourdhui, dansHorizon, syntheseAcheteurs, indicateurs, parseDate, addMonths, diffDays } from '../src/lib/metier.js';
 import { versCSV, COLONNES_RADAR, COLONNES_ACHETEURS } from '../src/lib/csv.js';
@@ -88,25 +94,53 @@ while (!infos.complet && Date.now() - debut < ATTENTE_MAX) {
 }
 
 let marches = null;
+let historique = null;
 let stats = null;
 let miseAJour = infos.modifie?.toISOString() ?? null;
 let complet = infos.complet;
 if (infos.complet) {
   // Les serveurs de la source ne sont pas toujours synchrones : on vérifie que l'export est entier
   for (let essai = 1; essai <= 3; essai++) {
-    const res = await telechargerMarchesIT(geo);
-    journal(`Téléchargement ${essai} : ${res.stats.lignes} lignes lues pour ${infos.total} annoncées, ${res.marches.length} marchés IT retenus`);
+    let res;
+    try {
+      res = await telechargerMarchesIT(geo);
+    } catch (e) {
+      journal(`Téléchargement ${essai} en échec : ${e.message}`);
+      marches = null;
+      await pause(2 * 60000);
+      continue;
+    }
+    const a = res.stats.ancienFormat;
+    journal(
+      `Téléchargement ${essai} : ${res.stats.lignesIT} lignes IT lues pour ${infos.total} annoncées, ${res.marches.length} marchés retenus ` +
+        `(dont ${res.stats.motsCles} repérés par l'objet, ${a.actifs} de l'ancien format encore actifs) · historique : ${a.historique} marchés (${a.doublons} doublons écartés)`,
+    );
     marches = res.marches;
+    historique = res.historique;
     stats = res.stats;
-    if (!infos.total || res.stats.lignes >= infos.total * 0.95) break;
+    if (!infos.total || res.stats.lignesIT >= infos.total * 0.95) break;
     marches = null;
     await pause(2 * 60000);
   }
   complet = marches != null;
 }
+// Historique de la veille, quand les marchés de la veille sont conservés
+const historiqueVeille = async () => {
+  if (!env.SITE_URL) return null;
+  try {
+    const r = await fetch(avecSiteUrl('donnees-historique.json'));
+    const d = r.ok ? await r.json() : null;
+    if (d?.format !== FORMAT) return null;
+    importerCache(d.sirene);
+    return marchesDe(d);
+  } catch {
+    return null;
+  }
+};
 if (!marches && veilleUtilisable) {
   journal('Source incomplète : les marchés de la veille sont conservés');
   marches = marchesVeille;
+  historique = await historiqueVeille();
   stats = veille.stats ?? null;
   miseAJour = veille.miseAJour;
   complet = true;
@@ -114,13 +148,28 @@ if (!marches && veilleUtilisable) {
   journal('Source incomplète et pas de données de la veille : publication de données partielles');
   const res = await telechargerMarchesIT(geo);
   marches = res.marches;
+  historique = res.historique;
   stats = res.stats;
   complet = false;
 } else if (veilleUtilisable && marches.length < marchesVeille.length * 0.8) {
   journal(`Baisse anormale (${marches.length} marchés contre ${marchesVeille.length} la veille) : marchés de la veille conservés`);
   marches = marchesVeille;
+  historique = await historiqueVeille();
   stats = veille.stats ?? null;
   miseAJour = veille.miseAJour;
+}
+historique ??= [];
+
+/* ——— Consultations en cours (BOAMP, TED) et projets d'achat de l'État ——— */
+
+let consultations = null;
+try {
+  consultations = await telechargerConsultations({ signal: AbortSignal.timeout(10 * 60000) });
+  const s = consultations.sources;
+  const etat = (n, x) => (x.ok ? `${n} ${x.n}` : `${n} en échec (${x.erreur})`);
+  journal(`Consultations : ${consultations.avis.length} avis ouverts, ${consultations.projets.length} projets · ${etat('BOAMP', s.boamp)}, ${etat('TED', s.ted)}, ${etat('projets', s.projets)}`);
+} catch (e) {
+  journal(`Consultations indisponibles : ${e.message}`);
 }
 
 /* ——— 4. Noms (SIRENE), du plus utile au moins utile ——— */
@@ -132,7 +181,17 @@ for (const m of marches) {
   const p = (m.montant || 1) * (diffDays(fin, today) >= -183 ? 10 : 1);
   for (const s of [m.acheteur?.siren, m.titulaireSiren]) if (s) poids.set(s, (poids.get(s) ?? 0) + p);
 }
-const file = [...poids.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s);
+// Historique : après les marchés en cours ; acheteurs des projets d'achat : en premier (peu nombreux)
+const poidsHistorique = new Map();
+for (const m of historique) for (const s of [m.acheteur?.siren, m.titulaireSiren]) if (s && !poids.has(s)) poidsHistorique.set(s, (poidsHistorique.get(s) ?? 0) + (m.montant || 1));
+const sirensProjets = [...new Set((consultations?.projets ?? []).map((p) => p.acheteurSiren).filter(Boolean))];
+const file = [
+  ...new Set([
+    ...sirensProjets,
+    ...[...poids.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s),
+    ...[...poidsHistorique.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s),
+  ]),
+];
 const avant = file.filter(estConnu).length;
 journal(`Noms : ${avant} connus sur ${file.length}, recherche des autres pendant ${Math.round(BUDGET_NOMS / 60000)} min au plus`);
 try {
@@ -173,8 +232,22 @@ const ecrire = async (nom, contenu) => {
 
 // Coordonnées arrondies au mètre (5 décimales) : les 15 chiffres d'origine n'apportent rien à la carte
 const auMetre = (x) => (typeof x === 'number' ? Math.round(x * 1e5) / 1e5 : x);
-const marchesPublies = marches.map((m) => (m.acheteur?.lat == null ? m : { ...m, acheteur: { ...m.acheteur, lat: auMetre(m.acheteur.lat), lon: auMetre(m.acheteur.lon) } }));
-const sirenePubliee = Object.fromEntries(Object.entries(exporterCache(file)).map(([s, v]) => [s, v.la == null ? v : { ...v, la: auMetre(v.la), lo: auMetre(v.lo) }]));
+const arrondir = (liste) => liste.map((m) => (m.acheteur?.lat == null ? m : { ...m, acheteur: { ...m.acheteur, lat: auMetre(m.acheteur.lat), lon: auMetre(m.acheteur.lon) } }));
+const marchesPublies = arrondir(marches);
+const sirenePour = (sirens) => Object.fromEntries(Object.entries(exporterCache(sirens)).map(([s, v]) => [s, v.la == null ? v : { ...v, la: auMetre(v.la), lo: auMetre(v.lo) }]));
+// Chaque fichier porte les noms de ses propres marchés : l'historique n'alourdit pas l'ouverture
+const sirenePubliee = sirenePour([...poids.keys()]);
+
+// Historique (ancien format, marchés échus) : lu à la demande
+const donneesHistorique = JSON.stringify({
+  format: FORMAT,
+  type: 'historique',
+  encodage: 'colonnes',
+  generee: null, // complété plus bas (même valeur que donnees.json)
+  source: 'DECP 2018-2023, ancien format (data.economie.gouv.fr)',
+  compact: compacter(arrondir(historique)),
+  sirene: sirenePour([...poidsHistorique.keys()]),
+});
 const donnees = JSON.stringify({
   format: FORMAT,
   type: 'partage',
@@ -189,8 +262,42 @@ const donnees = JSON.stringify({
   annuaire: exporterAnnuaire([...acheteurs.keys()]),
 });
 await ecrire('donnees.json', donnees);
+const texteHistorique = donneesHistorique.replace('"generee":null', `"generee":${JSON.stringify(generee)}`);
+await ecrire('donnees-historique.json', texteHistorique);
+
+// Consultations : noms des acheteurs des projets d'achat (SIRENE), sinon « SIREN … »
+let consultationsInfo = null;
+if (consultations) {
+  const nomDe = (siren) => {
+    const e = exporterCache([siren])[siren];
+    return e?.n && !e.x ? nomPropre(e.n) : `SIREN ${siren}`;
+  };
+  for (const p of consultations.projets) p.acheteur = p.acheteurSiren ? nomDe(p.acheteurSiren) : 'Acheteur non renseigné';
+  const texte = JSON.stringify({ format: FORMAT_CONSULTATIONS, generee, ...consultations });
+  await ecrire('consultations.json', texte);
+  consultationsInfo = { avis: consultations.avis.length, projets: consultations.projets.length, octets: Buffer.byteLength(texte) };
+} else if (env.SITE_URL) {
+  // Sources injoignables cette nuit : les consultations de la veille restent en ligne (dates limites filtrées à l'affichage)
+  try {
+    const r = await fetch(avecSiteUrl('consultations.json'));
+    if (r.ok) await ecrire('consultations.json', await r.text());
+  } catch {
+    /* rien à republier */
+  }
+}
+
 // Lu à chaque ouverture (jamais en cache) : la copie gardée sur le poste sert tant que « generee » n'a pas changé
-await ecrire('donnees-version.json', JSON.stringify({ generee, miseAJour, complet, octets: Buffer.byteLength(donnees) }));
+await ecrire(
+  'donnees-version.json',
+  JSON.stringify({
+    generee,
+    miseAJour,
+    complet,
+    octets: Buffer.byteLength(donnees),
+    historique: { marches: historique.length, octets: Buffer.byteLength(texteHistorique) },
+    consultations: consultationsInfo,
+  }),
+);
 
 const ORDRE = { publication: 0, sourcing: 1, preparer: 2, veille: 3, echu: 4 };
 const actifs = enrichis.filter((m) => dansHorizon(m, 'actifs', today)).sort((a, b) => ORDRE[a.statut] - ORDRE[b.statut] || a.joursAvantFin - b.joursAvantFin);
@@ -214,6 +321,7 @@ await ecrire(
       echeances6mois: dans6mois.length,
       sourcingOuvert: enCours.filter((m) => m.statut === 'sourcing' || m.statut === 'publication').length,
       acheteurs: synthese.length,
+      consultationsOuvertes: consultations?.avis.length ?? null,
       noms: { connus: nomsConnus, total: file.length },
       prioritaires: enCours
         .filter((m) => m.statut === 'publication' || m.statut === 'sourcing')
