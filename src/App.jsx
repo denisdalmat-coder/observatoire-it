@@ -19,6 +19,9 @@ import {
   ChevronRight,
   CalendarClock,
   Trophy,
+  Megaphone,
+  History,
+  TriangleExclamationPoint,
 } from 'lucide-react';
 import { DEMO_MARCHES } from './data/demo.js';
 import { REGIONS, HORIZONS } from './data/referentiels.js';
@@ -26,7 +29,7 @@ import { enrichir, filtrer, indicateurs, aujourdhui, FILTRES_INITIAUX } from './
 import { appliquerSirene, dureeEstimee, empreinteSirene } from './lib/sirene.js';
 import { datePublication } from './lib/dataEconomie.js';
 import { lireSource, infoSource, sauverSource, effacerSource, garderCopiePartage } from './lib/stockage.js';
-import { lirePartage, appliquerPartage } from './lib/partage.js';
+import { lirePartage, appliquerPartage, lireHistorique } from './lib/partage.js';
 import { dateFr, nombre } from './lib/format.js';
 import { useGeo } from './hooks/useGeo.js';
 import { useSirene } from './hooks/useSirene.js';
@@ -39,6 +42,8 @@ import RadarView from './components/RadarView.jsx';
 import CadreView from './components/CadreView.jsx';
 import ImportDialog from './components/ImportDialog.jsx';
 import AcheteursView from './components/AcheteursView.jsx';
+import ConsultationsView from './components/ConsultationsView.jsx';
+import { normaliser } from './lib/format.js';
 import FicheAcheteur from './components/FicheAcheteur.jsx';
 import { Segmented } from './components/ui.jsx';
 import CarteFiltres, { FILTRES_CARTE_INITIAUX, filtrerCarte, filtresCarteActifs, libelleEcheance } from './components/CarteFiltres.jsx';
@@ -57,6 +62,12 @@ const SECTIONS = [
     onglets: [
       { id: 'radar', label: 'Radar des renouvellements', icon: Radar, description: 'Marchés à renouveler, fenêtres de sourcing et export de la sélection.' },
       { id: 'acheteurs', label: 'Acheteurs', icon: Building2, description: 'Acheteurs publics de la sélection, leurs volumes et leurs prochaines échéances.' },
+      {
+        id: 'consultations',
+        label: 'Consultations en cours',
+        icon: Megaphone,
+        description: 'Appels d’offres informatiques ouverts (BOAMP, TED) et projets d’achat annoncés par l’État, relevés chaque nuit.',
+      },
     ],
   },
   {
@@ -83,13 +94,15 @@ const dureeTexte = (ms) => {
 const SOURCE_DEMO = { type: 'demo', marches: DEMO_MARCHES, libelle: 'Jeu de démonstration' };
 
 /** Source affichée à partir de ce qui a été chargé (ou relu sur le poste). */
-const sourceDepuis = ({ marches, mode, nom, officiel = false, miseAJour = null, partage = false }) => ({
+const sourceDepuis = ({ marches, mode, nom, officiel = false, miseAJour = null, partage = false, generee = null }) => ({
   type: mode === 'ajouter' ? 'mixte' : 'import',
   marches: mode === 'ajouter' ? [...DEMO_MARCHES, ...marches] : marches,
   libelle: `${nom} · ${nombre(marches.length)} marchés${officiel && miseAJour ? ` · màj ${dateFr(miseAJour)}` : ''}`,
   officiel,
   miseAJour,
   partage,
+  // Publication des données partagées : désigne aussi l'historique et les consultations de la même nuit
+  generee,
 });
 
 const heureFr = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -120,13 +133,34 @@ export default function App() {
   const champRecherche = useRef(null);
   const zoneContenu = useRef(null);
 
+  // Historique 2018-2023 (données partagées) : chargé seulement quand on remonte le temps
+  // absent | chargement | ok (marches) | indisponible | erreur (message)
+  const [historique, setHistorique] = useState({ etat: 'absent' });
+  const besoinHistorique = source.partage && (filtres.horizon === 'tous' || onglet === 'tendances');
+  useEffect(() => {
+    if (!besoinHistorique || historique.etat !== 'absent') return;
+    const pour = source.generee;
+    setHistorique({ etat: 'chargement', pour });
+    // Résultat ignoré si d'autres données ont été ouvertes entre-temps (afficher remet l'état à « absent »)
+    const ranger = (etat) => setHistorique((h) => (h.etat === 'chargement' && h.pour === pour ? { ...etat, pour } : h));
+    lireHistorique(pour)
+      .then((marches) => ranger(marches?.length ? { etat: 'ok', marches } : { etat: 'indisponible' }))
+      .catch((e) => ranger({ etat: 'erreur', message: e.message }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [besoinHistorique, historique.etat]);
+  const historiqueValide = historique.pour === source.generee && source.partage;
+  const marchesSource = useMemo(
+    () => (historiqueValide && historique.marches ? source.marches.concat(historique.marches) : source.marches),
+    [source, historique, historiqueValide],
+  );
+
   // Noms, types et positions complétés en tâche de fond à partir des SIRET (DECP 2022)
   const sirene = useSirene(source.marches, today);
   // Recalcul incrémental : seuls les marchés dont un nom vient d'arriver sont ré-enrichis
   const enrichis = useRef(new WeakMap());
   const base = useMemo(
     () =>
-      source.marches.map((m) => {
+      marchesSource.map((m) => {
         const cle = `${empreinteSirene(m)}|${geo ? 1 : 0}`;
         const prec = enrichis.current.get(m);
         if (prec && prec.cle === cle) return prec.r;
@@ -136,7 +170,7 @@ export default function App() {
       }),
     // sirene.version : réapplique les noms à chaque lot résolu
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [source, today, geo, sirene.version],
+    [marchesSource, today, geo, sirene.version],
   );
   const filtres_ = useMemo(() => filtrer(base, filtres, today), [base, filtres, today]);
   const pourTendances = useMemo(() => filtrer(base, filtres, today, { ignorerHorizon: true }), [base, filtres, today]);
@@ -156,6 +190,18 @@ export default function App() {
   const selection = surCarte ? listeCarte : filtres_;
   const kpis = useMemo(() => indicateurs(selection, today), [selection, today]);
   const nbAcheteurs = useMemo(() => new Set(selection.map((m) => m.acheteur.id)).size, [selection]);
+  // Avis ouverts de la sélection (connu une fois l'onglet Consultations ouvert)
+  const [nbConsultations, setNbConsultations] = useState(null);
+  // Acheteurs des consultations déjà présents dans les marchés : SIREN ou nom exact → identifiant (fiche)
+  const acheteursConnus = useMemo(() => {
+    const c = new Map();
+    if (onglet !== 'consultations') return c;
+    for (const m of base) {
+      if (m.acheteur.siren) c.set(m.acheteur.siren, m.acheteur.id);
+      c.set(normaliser(m.acheteur.nom), m.acheteur.id);
+    }
+    return c;
+  }, [base, onglet]);
 
   const allerA = (id) => {
     setOnglet(id);
@@ -198,6 +244,7 @@ export default function App() {
 
   const afficher = (entree) => {
     setSource(sourceDepuis(entree));
+    setHistorique({ etat: 'absent' });
     // Source officielle (volumineuse) : on ouvre sur les marchés actifs, cœur du radar ; fichier : tout l'historique
     setFiltres({ ...FILTRES_INITIAUX, horizon: entree.officiel ? 'actifs' : 'tous' });
     setFiltresCarte(FILTRES_CARTE_INITIAUX);
@@ -270,6 +317,7 @@ export default function App() {
           officiel: true,
           miseAJour: partage.miseAJour ? new Date(partage.miseAJour) : null,
           partage: true,
+          generee: partage.generee,
         });
         setMemoire({ etat: 'partage', le: new Date(partage.generee), complet: partage.complet !== false });
         // Copie gardée sur le poste une fois l'affichage fait : la prochaine ouverture n'aura rien à télécharger
@@ -329,7 +377,8 @@ export default function App() {
   const avancementOuverture = telechargement?.total ? Math.min(1, telechargement.recu / telechargement.total) : null;
 
   const vue = ONGLETS.find((o) => o.id === onglet);
-  const badges = { radar: kpis.renouvellements12 || null, acheteurs: nbAcheteurs || null };
+  const badges = { radar: kpis.renouvellements12 || null, acheteurs: nbAcheteurs || null, consultations: nbConsultations || null };
+  const avecMarches = onglet !== 'cadre' && onglet !== 'consultations';
   const salutation = new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir';
   const avancementNoms = sirene.total ? Math.min(1, sirene.connus / sirene.total) : 0;
 
@@ -371,7 +420,7 @@ export default function App() {
           </svg>
           <div className="min-w-0">
             <p className="text-[14px] leading-tight font-semibold text-white">Observatoire IT</p>
-            <p className="truncate text-[11px] leading-tight text-slate-500">Commande publique · infrastructure</p>
+            <p className="truncate text-[11px] leading-tight text-slate-500">Commande publique · informatique</p>
           </div>
           <button type="button" onClick={() => setMenuOuvert(false)} className="ml-auto rounded-lg p-1.5 text-slate-500 hover:bg-white/10 hover:text-white lg:hidden" aria-label="Fermer le menu">
             <X className="size-4" />
@@ -636,9 +685,28 @@ export default function App() {
 
             {/* Contenu de la vue : rejoué à chaque changement de vue (apparition des blocs, compteurs) */}
             <div key={onglet} className="entree-vue flex flex-1 flex-col gap-4">
-              {onglet !== 'cadre' && <KpiStrip k={kpis} onEcheances={onglet !== 'radar' ? () => allerA('radar') : undefined} />}
+              {avecMarches && <KpiStrip k={kpis} onEcheances={onglet !== 'radar' ? () => allerA('radar') : undefined} />}
 
-              {(filtresActifs || (surCarte && carteFiltree)) && onglet !== 'cadre' && (
+              {/* Historique 2018-2023 : lu à la demande (horizon « Tout », Tendances) */}
+              {avecMarches && besoinHistorique && historiqueValide && ['chargement', 'erreur'].includes(historique.etat) && (
+                <div
+                  className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${historique.etat === 'erreur' ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-cyan-50 text-cyan-900 ring-1 ring-cyan-100'}`}
+                  role="status"
+                >
+                  {historique.etat === 'chargement' ? <LoaderCircle className="size-3.5 animate-spin" /> : <TriangleExclamationPoint className="size-3.5" />}
+                  {historique.etat === 'chargement'
+                    ? 'Ajout de l’historique 2018-2023 (marchés échus de l’ancien format)…'
+                    : `Historique 2018-2023 indisponible (${historique.message}) : seuls les marchés depuis 2024 et ceux encore en cours sont affichés.`}
+                </div>
+              )}
+              {avecMarches && besoinHistorique && historiqueValide && historique.etat === 'ok' && (
+                <p className="-mt-2 flex items-center gap-1.5 px-1 text-[11px] text-slate-500">
+                  <History className="size-3.5 text-cyan-600" aria-hidden="true" />
+                  Historique inclus : {nombre(historique.marches.length)} marchés échus notifiés de 2018 à 2023 (ancien format des DECP).
+                </p>
+              )}
+
+              {(filtresActifs || (surCarte && carteFiltree)) && avecMarches && (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                   <span>
                     <strong className="text-slate-900">{nombre(selection.length)}</strong> marchés sur {nombre(base.length)}
@@ -738,6 +806,9 @@ export default function App() {
               {onglet === 'tendances' && <TrendsView marches={pourTendances} onTitulaire={voirTitulaire} />}
               {onglet === 'radar' && <RadarView marches={filtres_} today={today} onFiche={setFiche} />}
               {onglet === 'acheteurs' && <AcheteursView marches={filtres_} today={today} onFiche={setFiche} />}
+              {onglet === 'consultations' && (
+                <ConsultationsView filtres={filtres} geo={geo} today={today} acheteursConnus={acheteursConnus} onFiche={setFiche} onCompte={setNbConsultations} />
+              )}
               {onglet === 'cadre' && <CadreView />}
             </div>
 
