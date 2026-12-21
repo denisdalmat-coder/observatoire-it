@@ -24,7 +24,7 @@ export default function MarcheCard({ m, ouvertParDefaut = false, afficherAcheteu
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <StatutBadge statut={m.statut} />
-            <SegmentBadge segment={m.segment} />
+            <SegmentBadge segment={m.segment} detection={m.detection} />
           </div>
           {ouvert ? <ChevronUp className="size-4 shrink-0 text-slate-400" /> : <ChevronDown className="size-4 shrink-0 text-slate-400" />}
         </div>

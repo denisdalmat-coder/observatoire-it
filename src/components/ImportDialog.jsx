@@ -69,7 +69,8 @@ export default function ImportDialog({ geo, sourceActuelle = null, onClose, onIm
         onProgression: (etape, octets) => setEtat({ statut: etape === 'analyse' ? 'analyse' : 'telechargement', nom, octets }),
       });
       setMode('remplacer');
-      setEtat({ statut: 'ok', nom, origine: 'api', partiel: enRechargement, ...res });
+      // Chargés ici en une fois : marchés en cours et historique 2018-2023 (l'horizon fait le tri)
+      setEtat({ statut: 'ok', nom, origine: 'api', partiel: enRechargement, ...res, marches: [...res.marches, ...res.historique] });
     } catch (e) {
       if (e.name === 'AbortError') return setEtat({ statut: 'attente' });
       const reseau = e instanceof TypeError || /fetch|network/i.test(e.message);
@@ -105,8 +106,8 @@ export default function ImportDialog({ geo, sourceActuelle = null, onClose, onIm
                   Source officielle : DECP consolidées
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  Ministères économiques et financiers, à partir des données publiées par les acheteurs sur data.gouv.fr. Seuls les marchés IT (codes CPV 30, 32, 48, 50.3, 64.2, 72) sont
-                  téléchargés.
+                  Ministères économiques et financiers, à partir des données publiées par les acheteurs sur data.gouv.fr. Seuls les marchés informatiques sont téléchargés : codes CPV 30,
+                  32, 48, 50.3, 64.2, 72, objets sans ambiguïté informatiques déclarés sous un autre code, et marchés 2018-2023 de l’ancien format.
                 </p>
                 <p className="mt-1.5 text-xs text-slate-700 tabular">
                   {jeu.statut === 'chargement' && (
@@ -234,7 +235,23 @@ export default function ImportDialog({ geo, sourceActuelle = null, onClose, onIm
                 <dt className="text-slate-500">Lignes lues</dt>
                 <dd>{nombre(etat.stats.lignes)}</dd>
                 <dt className="text-slate-500">Marchés IT retenus</dt>
-                <dd className="font-semibold text-emerald-700">{nombre(etat.stats.retenus)}</dd>
+                <dd className="font-semibold text-emerald-700">{nombre(etat.marches.length)}</dd>
+                {etat.stats.motsCles > 0 && (
+                  <>
+                    <dt className="text-slate-500" title="Déclarés sous un code CPV d’un autre domaine (conseil, formation, travaux…), objet sans ambiguïté informatique">
+                      dont repérés par l’objet (autre code CPV)
+                    </dt>
+                    <dd>{nombre(etat.stats.motsCles + (etat.stats.ancienFormat?.motsCles ?? 0))}</dd>
+                  </>
+                )}
+                {etat.stats.ancienFormat && (
+                  <>
+                    <dt className="text-slate-500" title="Jeu « DECP – arrêté du 22/03/2019 », sans les marchés déjà déclarés au nouveau format">
+                      dont 2018-2023, ancien format
+                    </dt>
+                    <dd>{nombre(etat.stats.ancienFormat.actifs + etat.stats.ancienFormat.historique)}</dd>
+                  </>
+                )}
                 <dt className="text-slate-500">Hors périmètre IT (fournitures de bureau, carburant…)</dt>
                 <dd>{nombre(etat.stats.horsPerimetre)}</dd>
                 <dt className="text-slate-500">Incomplets (date, durée, montant)</dt>

@@ -14,10 +14,11 @@ import {
   Hourglass,
   Eye,
   Archive,
+  AppWindow,
 } from 'lucide-react';
 import { STATUT_BY_ID, TYPE_BY_ID, SEGMENT_BY_ID, CATEGORIES_ENTREPRISE } from '../data/referentiels.js';
 
-export const SEGMENT_ICONES = { cloud: Cloud, reseau: Network, serveurs: Server, postes: Laptop, infogerance: Wrench, cyber: ShieldCheck };
+export const SEGMENT_ICONES = { cloud: Cloud, reseau: Network, serveurs: Server, postes: Laptop, infogerance: Wrench, cyber: ShieldCheck, logiciels: AppWindow };
 export const TYPE_ICONES = { etat: Landmark, collectivite: Building, sante: HeartPulse, centrale: ShoppingCart };
 const STATUT_ICONES = { publication: OctagonExclamationPoint, sourcing: Radar, preparer: Hourglass, veille: Eye, echu: Archive };
 
@@ -57,11 +58,16 @@ export function TypeBadge({ type }) {
   );
 }
 
-export function SegmentBadge({ segment }) {
+/** Segment ; `detection` = 'mots' : marché rattaché par les mots de son objet (code CPV d'un autre domaine). */
+export function SegmentBadge({ segment, detection }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-md bg-cyan-50 px-1.5 py-0.5 text-[11px] font-medium text-cyan-800 ring-1 ring-cyan-200/60">
+    <span
+      className="inline-flex items-center gap-1 rounded-md bg-cyan-50 px-1.5 py-0.5 text-[11px] font-medium text-cyan-800 ring-1 ring-cyan-200/60"
+      title={detection === 'mots' ? 'Déclaré sous un code CPV d’un autre domaine : rattaché à l’informatique par les mots de son objet' : undefined}
+    >
       <SegmentIcon segment={segment} className="size-3" />
       {SEGMENT_BY_ID[segment]?.court ?? segment}
+      {detection === 'mots' && <span className="font-normal text-cyan-700/80">· mots-clés</span>}
     </span>
   );
 }

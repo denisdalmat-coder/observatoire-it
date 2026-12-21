@@ -192,7 +192,7 @@ function FragmentLigne({ m, ouvert, onToggle, onFiche }) {
         <td className="max-w-[320px] px-3 py-2.5">
           <div className="text-slate-800">{m.objet}</div>
           <div className="mt-0.5 flex items-center gap-1.5">
-            <SegmentBadge segment={m.segment} />
+            <SegmentBadge segment={m.segment} detection={m.detection} />
             <span className="text-[11px] text-slate-400">{TRANCHE_LABEL[m.tranche]}</span>
           </div>
         </td>

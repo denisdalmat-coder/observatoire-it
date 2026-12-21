@@ -102,7 +102,7 @@ export default function FiltersPanel({ filtres, setFiltres, marchesBase, avecRec
         {noteHorizon && <p className="mt-1.5 text-[11px] leading-snug text-slate-500">{noteHorizon}</p>}
       </Groupe>
 
-      <Groupe titre="Segment d’infrastructure" action={tout('segments', SEGMENTS)}>
+      <Groupe titre="Segment" action={tout('segments', SEGMENTS)}>
         {SEGMENTS.map((s) => (
           <Case key={s.id} coche={filtres.segments.includes(s.id)} onChange={() => maj({ segments: basculer(filtres.segments, s.id) })} compte={comptes.segment[s.id] ?? 0}>
             <SegmentIcon segment={s.id} className="size-4 shrink-0" />
