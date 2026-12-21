@@ -296,7 +296,10 @@ export function parAnnee(marches) {
     if (m.envOk) a.nbEnv += 1;
     res.set(y, a);
   }
+  // Années presque vides (quelques marchés notifiés bien avant l'obligation de publier) : écartées des tendances
+  const plancher = Math.max(0, ...[...res.values()].map((a) => a.nombre)) * 0.05;
   return [...res.values()]
+    .filter((a) => a.nombre >= plancher)
     .sort((a, b) => a.annee - b.annee)
     .map((a) => ({
       ...a,

@@ -7,8 +7,8 @@
  *
  * Les colonnes sont reconnues par alias (insensibles à la casse, aux accents et à la ponctuation),
  * y compris les champs imbriqués aplatis (ex. « titulaires.0.titulaire.id »).
- * Seuls les marchés du périmètre IT & infrastructure sont conservés (CPV 30, 32, 48, 50.3, 64.2, 72
- * ou mots-clés explicites dans l'objet).
+ * Seuls les marchés informatiques sont conservés : CPV 30, 32, 48, 50.3, 64.2, 72 (affinés par segment),
+ * ou objet sans ambiguïté informatique sous un code CPV d'un autre domaine (marqués detection: 'mots').
  */
 import Papa from 'papaparse';
 import { REGIONS } from '../data/referentiels.js';
@@ -69,20 +69,72 @@ const CPV_SEGMENTS = [
   ['30213', 'postes'], ['30231', 'postes'], ['30232', 'postes'], ['30236', 'postes'], ['30237', 'postes'], ['30200', 'postes'], ['32250', 'postes'], ['30210', 'postes'],
   ['72514', 'infogerance'], ['72253', 'infogerance'], ['72250', 'infogerance'], ['72510', 'infogerance'], ['72500', 'infogerance'], ['72600', 'infogerance'], ['72610', 'infogerance'], ['50312', 'infogerance'], ['50300', 'infogerance'], ['50320', 'infogerance'],
   ['72700', 'reseau'], ['72710', 'reseau'], ['72720', 'reseau'], ['32412', 'reseau'], ['32420', 'reseau'], ['32400', 'reseau'], ['32500', 'reseau'], ['32520', 'reseau'], ['32550', 'reseau'], ['32552', 'reseau'], ['642', 'reseau'], ['50330', 'reseau'],
-  ['722', null], ['48', null], ['30', null], ['32', null], ['72', 'infogerance'],
+  // Logiciels, développement, conseil et AMOA des systèmes d'information
+  ['722', 'logiciels'], ['48', 'logiciels'], ['30', null], ['32', null], ['72', 'infogerance'],
 ];
 
 const PERIMETRE_IT = /^(30|32|48|503|642|72)/;
+const MOTS_LOGICIELS = /(logiciel|progiciel|\bsaas\b|applicati|\btma\b|\bsirh\b|\berp\b|\bged\b|dematerialisation|systemes? d.information|site (internet|web)|portail (internet|web|numerique))/;
 
-function segmenter(objet, cpv) {
+export function segmenter(objet, cpv) {
   const o = normaliser(objet);
   const c = (cpv ?? '').replace(/\D/g, '');
   const dansPerimetre = c ? PERIMETRE_IT.test(c) : true;
   if (!dansPerimetre) return null;
   for (const [seg, re] of MOTS_CLES) if (re.test(o)) return seg;
-  if (!c) return null; // sans CPV, on exige un mot-clé explicite
+  if (!c) return MOTS_LOGICIELS.test(o) ? 'logiciels' : null; // sans CPV, on exige un mot-clé explicite
   for (const [p, seg] of CPV_SEGMENTS) if (c.startsWith(p)) return seg;
   return null;
+}
+
+/*
+ * Marchés informatiques déclarés sous un code CPV d'un autre domaine (conseil, formation, travaux…) :
+ * repérés par des termes sans ambiguïté au début de l'objet. Les familles CPV sans rapport (hôtellerie,
+ * restauration, santé, assurances…) sont écartées, et les travaux ou l'ingénierie ne sont retenus que pour
+ * le câblage ou l'assistance à maîtrise d'ouvrage du système d'information.
+ */
+const MOTS_FORTS = new RegExp(
+  [
+    'informatique', 'logiciel', 'progiciel', 'infogerance', 'cyber ?securite', 'systemes? d.information', '\\bsirh\\b', '\\berp\\b', '\\btma\\b',
+    'tierce maintenance applicative', 'data ?center', '\\bcloud\\b', '\\bsaas\\b', 'serveurs? (informatique|virtuel|de (donnees|fichiers|stockage|messagerie))',
+    'baies? de stockage', 'virtualisation', 'hyperconverg', 'messagerie (electronique|collaborative)', 'licences? (logiciel|microsoft|oracle|adobe|vmware|antivirus|office)',
+    'microsoft', '\\bged\\b', 'gestion electronique des documents', 'dematerialisation', 'parapheur electronique', 'signature electronique', 'site (internet|web)',
+    'portail (internet|web|numerique)', 'application (mobile|web|metier)', 'developpement (d.une application|applicatif|logiciel|web)', 'pare-?feu', 'firewall',
+    'antivirus', 'pentest', 'tests? d.intrusion', 'reseaux? (informatique|local|wan|lan|wifi|de telecommunications|telecom)', 'wi-?fi', 'sd-?wan', 'fibre optique',
+    'telephonie', 'autocom', '\\bipbx\\b', '\\btoip\\b', 'visioconference', 'postes? de travail', 'ordinateurs?', 'tablettes? numeriques?', 'ecrans? interactifs?',
+    'espaces? numeriques? de travail', 'transformation numerique', 'schema directeur (du si|informatique|numerique)',
+    'hebergement (des donnees|de donnees|informatique|applicatif|d.applications?|de serveurs|du site|web|des sites)', 'sauvegarde (des donnees|informatique|externalisee)',
+    'cablage (informatique|reseau|vdi)',
+  ].join('|'),
+);
+const CPV_SANS_RAPPORT = /^(03|09|14|15|16|18|19|22|24|33|34|37|39|43|44|55|60|66|70|77|85|90|92|98)/;
+const CPV_RESTREINTS = /^(45|71)/; // travaux, architecture et ingénierie
+const OBJET_RESTREINT = /(cablage|courants faibles|reseau informatique|assistance a maitrise d.ouvrage|\bamoa?\b).{0,80}(informati|systemes? d.information|numerique|reseau|telecom|vdi)|(informati|systemes? d.information).{0,40}(cablage|amoa?)/;
+const OBJET_SANS_RAPPORT = /(assurance|interim|nettoyage|restauration|transport de|demenagement|travaux d.amenagement|eclairage public|spectrometre|radiotherapie|imagerie medicale|scanner medical|\birm\b)/;
+
+/** Objet sans ambiguïté informatique (termes forts en tête, aucun terme d'un autre domaine). */
+export function objetInformatique(objet) {
+  const o = normaliser(objet).replace(/^"?inx\s*[-–]?\s*/, '');
+  return MOTS_FORTS.test(o.slice(0, 110)) && !OBJET_SANS_RAPPORT.test(o.slice(0, 140));
+}
+
+/** Segment d'un marché informatique déclaré hors des codes CPV informatiques, ou null. */
+export function detecterParMots(objet, cpv) {
+  const c = (cpv ?? '').replace(/\D/g, '');
+  if (!c || PERIMETRE_IT.test(c) || CPV_SANS_RAPPORT.test(c)) return null;
+  // Préfixe de certains profils d'acheteurs (« INX ») retiré ; seul le début de l'objet compte
+  const o = normaliser(objet).replace(/^"?inx\s*[-–]?\s*/, '');
+  if (CPV_RESTREINTS.test(c) && !OBJET_RESTREINT.test(o)) return null;
+  return objetInformatique(objet) ? segmentDepuisObjet(objet) : null;
+}
+
+/** Segment d'après l'objet seul (objet déjà reconnu comme informatique). */
+export function segmentDepuisObjet(objet) {
+  const seg = segmenter(objet, '');
+  if (seg) return seg;
+  const o = normaliser(objet);
+  if (/cablage|courants faibles/.test(o)) return 'reseau';
+  return /materiels? informatiques?|equipements? informatiques?/.test(o) ? 'postes' : 'logiciels';
 }
 
 /* ——— Acheteurs ——— */
@@ -92,7 +144,9 @@ const SIREN_UGAP = '776056467';
 
 /** SIREN (9 chiffres) à partir d'un SIRET ou d'un SIREN, sinon null. */
 export function sirenDe(id) {
-  const s = String(id ?? '').replace(/\D/g, '');
+  let s = String(id ?? '').replace(/\D/g, '');
+  // SIRET publié comme un nombre : le zéro de tête est perdu
+  if (s.length === 13) s = `0${s}`;
   return s.length === 14 || s.length === 9 ? s.slice(0, 9) : null;
 }
 
@@ -223,7 +277,10 @@ function normaliserEnregistrement(brut, geo, stats, source) {
   const p = aplatir(brut);
   const objet = casseObjet(lire(p, ['objet', 'objetmarche', 'intitule']) ?? '');
   const cpv = lire(p, ['codecpv', 'cpv', 'codecpvprincipal']);
-  const segment = segmenter(objet, cpv);
+  let segment = segmenter(objet, cpv);
+  // Code CPV d'un autre domaine : retenu seulement si l'objet est sans ambiguïté informatique
+  const parMots = segment ? null : detecterParMots(objet, cpv);
+  segment ??= parMots;
   if (!segment) {
     stats.horsPerimetre++;
     return null;
@@ -307,9 +364,17 @@ function normaliserEnregistrement(brut, geo, stats, source) {
     procedure: nature === 'MS' ? 'MS' : procedureCode(procedureBrute),
     procedureLibelle: procedureBrute || undefined,
     nature,
-    depense: segment === 'cloud' || segment === 'infogerance' || (segment === 'cyber' && !(cpv ?? '').startsWith('48')) || (segment === 'reseau' && (cpv ?? '').startsWith('64')) ? 'opex' : 'capex',
+    depense:
+      segment === 'cloud' ||
+      segment === 'infogerance' ||
+      ((segment === 'cyber' || segment === 'logiciels') && !(cpv ?? '').startsWith('48')) ||
+      (segment === 'reseau' && (cpv ?? '').startsWith('64'))
+        ? 'opex'
+        : 'capex',
     criteresEnv: envOk ? ['nonPrecise'] : [],
     nbOffres: Number.isFinite(offres) && offres > 0 ? Math.round(offres) : null,
+    // Rattaché par les mots de l'objet (code CPV d'un autre domaine)
+    ...(parMots ? { detection: 'mots' } : {}),
   };
 }
 
@@ -331,6 +396,7 @@ function finaliser(enregistrements, geo, stats, source = 'DECP importées') {
     const n = (parId.get(m.id) ?? 0) + 1;
     parId.set(m.id, n);
     if (n > 1) m.id = `${m.id}~${n}`;
+    if (m.detection) stats.motsCles++;
     marches.push(m);
   }
   compterDeclarations(marches, stats);
@@ -366,7 +432,7 @@ function compterDeclarations(marches, stats) {
   }
 }
 
-const statsVides = () => ({ lignes: 0, retenus: 0, horsPerimetre: 0, incomplets: 0, sansLieu: 0, doublons: 0, declarationsMultiples: 0 });
+const statsVides = () => ({ lignes: 0, retenus: 0, horsPerimetre: 0, incomplets: 0, sansLieu: 0, doublons: 0, declarationsMultiples: 0, motsCles: 0 });
 
 /** Normalise des enregistrements déjà lus (lignes CSV ou objets JSON), ex. téléchargés depuis une API. */
 export function importerEnregistrements(liste, geo, { source } = {}) {

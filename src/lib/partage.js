@@ -77,6 +77,31 @@ export async function lirePartage(signal, { onProgression } = {}) {
   return d ? { ...d, texte } : null;
 }
 
+/**
+ * Marchés de l'historique (ancien format, échus), publiés à part pour ne pas ralentir l'ouverture.
+ * Lus seulement quand on remonte le temps ; l'adresse change à chaque publication (le cache du navigateur sert ensuite).
+ * Rend null si l'historique n'est pas publié (fichier ouvert hors site, première nuit pas encore passée).
+ */
+export async function lireHistorique(generee, signal) {
+  if (!surUnSite()) return null;
+  const r = await fetch(`${import.meta.env.BASE_URL}donnees-historique.json${generee ? `?v=${encodeURIComponent(generee)}` : ''}`, { signal, cache: generee ? 'default' : 'no-cache' });
+  if (r.status === 404 || !/json/i.test(r.headers.get('content-type') ?? '')) return null;
+  if (!r.ok) throw new Error(`le site a répondu ${r.status}`);
+  const d = await r.json();
+  if (d?.format !== FORMAT) return null;
+  importerCache(d.sirene);
+  return marchesDe(d) ?? [];
+}
+
+/** Consultations en cours (appels d'offres ouverts, projets d'achat), publiées chaque nuit ; null hors site ou non publiées. */
+export async function lireConsultations(signal) {
+  if (!surUnSite()) return null;
+  const r = await fetch(`${import.meta.env.BASE_URL}consultations.json`, { signal, cache: 'no-cache' });
+  if (r.status === 404 || !/json/i.test(r.headers.get('content-type') ?? '')) return null;
+  if (!r.ok) throw new Error(`le site a répondu ${r.status}`);
+  return r.json();
+}
+
 /** Les noms et coordonnées déjà trouvés rejoignent les caches du poste (rien à rechercher). */
 export function appliquerPartage(d) {
   importerCache(d.sirene);

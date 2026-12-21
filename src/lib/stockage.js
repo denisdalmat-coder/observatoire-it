@@ -14,7 +14,7 @@ const CLE_PARTAGE = 'partage';
 // À incrémenter si la forme des marchés normalisés change : une sauvegarde plus ancienne est alors ignorée
 // 2 : nature « AC » (accords-cadres) et nombre de déclarations d'un même marché
 // 3 : SIRET du service acheteur, SIREN de l'UGAP corrigé
-export const FORMAT = 3;
+export const FORMAT = 4;
 
 function ouvrir() {
   return new Promise((resolve, reject) => {
